@@ -14,9 +14,9 @@ import (
 )
 
 func (m *HMManager) startHealthCheckHandler() {
-	m.server.ServeMux().HandleFunc("/health", func(res http.ResponseWriter, req *http.Request) {
+	m.server.ServeMux().HandleFunc("/health", allowMethod(http.MethodGet, func(res http.ResponseWriter, req *http.Request) {
 		res.Write([]byte("OK"))
-	})
+	}))
 }
 
 func (m *HMManager) startAPIHandler() {
@@ -25,12 +25,12 @@ func (m *HMManager) startAPIHandler() {
 }
 
 func handleGetAll(m *HMManager) {
-	m.server.ServeMux().HandleFunc("/s/all", m.authManager.RequireAuthForAPI(func(res http.ResponseWriter, req *http.Request) {
+	m.server.ServeMux().HandleFunc("/s/all", allowMethod(http.MethodGet, m.authManager.RequireAuthForAPI(func(res http.ResponseWriter, req *http.Request) {
 		st := m.getAllStat()
 		j, _ := json.MarshalIndent(st, "", "  ")
 		res.Write(j)
-	}))
-	m.server.ServeMux().HandleFunc("/s/action_logs", m.authManager.RequireAuthForAPI(func(res http.ResponseWriter, req *http.Request) {
+	})))
+	m.server.ServeMux().HandleFunc("/s/action_logs", allowMethod(http.MethodGet, m.authManager.RequireAuthForAPI(func(res http.ResponseWriter, req *http.Request) {
 		entityID := req.URL.Query().Get("entity_id")
 		characteristicType := req.URL.Query().Get("characteristic_type")
 
@@ -52,8 +52,8 @@ func handleGetAll(m *HMManager) {
 		}
 		j, _ := json.MarshalIndent(logs, "", "  ")
 		res.Write(j)
-	}))
-	m.server.ServeMux().HandleFunc("/s/action_logs/entities", m.authManager.RequireAuthForAPI(func(res http.ResponseWriter, req *http.Request) {
+	})))
+	m.server.ServeMux().HandleFunc("/s/action_logs/entities", allowMethod(http.MethodGet, m.authManager.RequireAuthForAPI(func(res http.ResponseWriter, req *http.Request) {
 		entities, err := m.actionLog.GetDistinctEntityIDs()
 		if err != nil {
 			res.WriteHeader(http.StatusInternalServerError)
@@ -62,16 +62,11 @@ func handleGetAll(m *HMManager) {
 		}
 		j, _ := json.MarshalIndent(entities, "", "  ")
 		res.Write(j)
-	}))
+	})))
 }
 
 func handleUpdate(m *HMManager) {
-	m.server.ServeMux().HandleFunc("/s/c/{id}", m.authManager.RequireAuthForAPI(func(res http.ResponseWriter, req *http.Request) {
-		if req.Method != "POST" {
-			res.WriteHeader(http.StatusBadRequest)
-			res.Write([]byte("Invalid method"))
-			return
-		}
+	m.server.ServeMux().HandleFunc("/s/c/{id}", allowMethod(http.MethodPost, m.authManager.RequireAuthForAPI(func(res http.ResponseWriter, req *http.Request) {
 
 		path := strings.TrimPrefix(req.URL.Path, "/s/c/")
 		id := strings.SplitN(path, "/", 2)[0]
@@ -90,19 +85,23 @@ func handleUpdate(m *HMManager) {
 		for _, r := range m.root.runners {
 			if id == strconv.Itoa(r.Id) {
 				slog.Info("[API] Found runner", "id", r.Id)
-				r.RunSetter(body.Value)
+				// Never pass the raw request value to the shell: parse it with the
+				// characteristic's type and re-serialize, so only a typed value reaches sh.
+				v := characteristics.ParseValueFromCommandLine(body.Value, r.Config.Type)
+				if v == nil {
+					res.Header().Set("Content-Type", "application/json")
+					res.WriteHeader(http.StatusBadRequest)
+					res.Write([]byte(`{"error": "invalid value"}`))
+					return
+				}
+				r.RunSetter(characteristics.ConvertValueToCommandLine(v, r.Config.Type))
 				break
 			}
 		}
 		res.Write([]byte("{\"result\": \"OK\"}"))
-	}))
+	})))
 
-	m.server.ServeMux().HandleFunc("/s/a/{id}", m.authManager.RequireAuthForAPI(func(res http.ResponseWriter, req *http.Request) {
-		if req.Method != "POST" {
-			res.WriteHeader(http.StatusBadRequest)
-			res.Write([]byte("Invalid method"))
-			return
-		}
+	m.server.ServeMux().HandleFunc("/s/a/{id}", allowMethod(http.MethodPost, m.authManager.RequireAuthForAPI(func(res http.ResponseWriter, req *http.Request) {
 
 		path := strings.TrimPrefix(req.URL.Path, "/s/a/")
 		id, err := strconv.Atoi(strings.SplitN(path, "/", 2)[0])
@@ -133,13 +132,8 @@ func handleUpdate(m *HMManager) {
 
 		m.config.SetAutomationEnabled(id, enabled)
 		res.Write([]byte("{\"result\": \"OK\"}"))
-	}))
-    m.server.ServeMux().HandleFunc("/s/a/{id}/run", m.authManager.RequireAuthForAPI(func(res http.ResponseWriter, req *http.Request) {
-        if req.Method != "POST" {
-            res.WriteHeader(http.StatusBadRequest)
-            res.Write([]byte("Invalid method"))
-            return
-        }
+	})))
+    m.server.ServeMux().HandleFunc("/s/a/{id}/run", allowMethod(http.MethodPost, m.authManager.RequireAuthForAPI(func(res http.ResponseWriter, req *http.Request) {
 
         path := strings.TrimPrefix(req.URL.Path, "/s/a/")
         id, err := strconv.Atoi(strings.SplitN(path, "/", 2)[0])
@@ -159,7 +153,7 @@ func handleUpdate(m *HMManager) {
         }
 
         res.Write([]byte("{\"result\": \"OK\"}"))
-    }))
+    })))
 }
 
 func (m *HMManager) getAllStat() stat.Stat {

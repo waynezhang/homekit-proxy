@@ -41,6 +41,9 @@ func Serve(cfgDir string, dbPath string) {
 	ch <- serverEventServerInit
 	defer close(ch)
 
+	// Created once so sessions and login lockouts survive config reloads.
+	authManager := auth.NewAuthManager()
+
 	var m *HMManager
 	for {
 		select {
@@ -53,7 +56,7 @@ func Serve(cfgDir string, dbPath string) {
 				}()
 				ch <- serverEventServerPreparing
 			case serverEventServerPreparing:
-				m = new(cfgDir, dbPath)
+				m = new(cfgDir, dbPath, authManager)
 				go func() {
 					m.start()
 					ch <- serverEventServerStopped
@@ -68,7 +71,7 @@ func Serve(cfgDir string, dbPath string) {
 	}
 }
 
-func new(cfgDir string, dbPath string) *HMManager {
+func new(cfgDir string, dbPath string, authManager *auth.AuthManager) *HMManager {
 	// Initialize action log first
 	actionLogPath := filepath.Join(dbPath, "action_log.db")
 	actionLog, err := actionlog.New(actionLogPath)
@@ -116,7 +119,7 @@ func new(cfgDir string, dbPath string) *HMManager {
 		root:        root,
 		automations: automations,
 		actionLog:   actionLog,
-		authManager: auth.NewAuthManager(),
+		authManager: authManager,
 	}
 }
 

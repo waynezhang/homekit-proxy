@@ -2,7 +2,9 @@
 
 ## Authentication
 
-Auth is optional. When `HOMEKIT_PROXY_USER` and `HOMEKIT_PROXY_PASSWORD` are set, all `/s/*` endpoints require authentication.
+All `/s/*` endpoints require authentication. `HOMEKIT_PROXY_USER` and `HOMEKIT_PROXY_PASSWORD` must be set; the server refuses to start without them unless `HOMEKIT_PROXY_NO_AUTH=true` is set to disable authentication.
+
+Sessions expire after 24 hours. After 5 failed logins a client is locked out for 1 minute, doubling with each further failure up to 1 hour; `/api/login` returns `429` while locked out.
 
 Set `HOMEKIT_PROXY_AUTH_TOKEN` to a secret value and pass it as a bearer token:
 
