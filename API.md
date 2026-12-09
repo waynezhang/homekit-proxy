@@ -4,7 +4,7 @@
 
 All `/s/*` endpoints require authentication. `HOMEKIT_PROXY_USER` and `HOMEKIT_PROXY_PASSWORD` must be set; the server refuses to start without them unless `HOMEKIT_PROXY_NO_AUTH=true` is set to disable authentication.
 
-Sessions expire after 24 hours. After 5 failed logins a client is locked out for 1 minute, doubling with each further failure up to 1 hour; `/api/login` returns `429` while locked out.
+Sessions are kept in `sessions.db` in the database directory, so they survive restarts and updates. A session ends after 30 days without use (`HOMEKIT_PROXY_SESSION_DAYS`); each use extends it. Changing the username or password ends all sessions. After 5 failed logins a client is locked out for 1 minute, doubling with each further failure up to 1 hour; `/api/login` returns `429` while locked out.
 
 Set `HOMEKIT_PROXY_AUTH_TOKEN` to a secret value and pass it as a bearer token:
 

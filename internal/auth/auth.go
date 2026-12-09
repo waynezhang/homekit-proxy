@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,8 +18,15 @@ import (
 )
 
 const (
-	// SessionTTL is how long a session stays valid, server side. The cookie uses the same lifetime.
-	SessionTTL = 24 * time.Hour
+	// SessionCookieName is the cookie that carries the session token.
+	SessionCookieName = "homekit_proxy_session"
+
+	// defaultSessionDays is how many days of inactivity end a session, unless
+	// HOMEKIT_PROXY_SESSION_DAYS says otherwise. Each use extends the session.
+	defaultSessionDays = 30
+	// A session (and its cookie) is extended at most this often, not on every
+	// request.
+	sessionRefreshInterval = time.Hour
 
 	// Failed logins allowed from one client before it is locked out.
 	maxFailedLogins = 5
@@ -36,15 +44,11 @@ type AuthManager struct {
 	username    string
 	password    string
 	staticToken string
+	sessionTTL  time.Duration
+	sessions    *sessionStore
 
-	mu       sync.Mutex
-	sessions map[string]*Session
+	mu       sync.Mutex // guards failures
 	failures map[string]*loginFailures
-}
-
-type Session struct {
-	Token     string
-	ExpiresAt time.Time
 }
 
 type loginFailures struct {
@@ -56,7 +60,8 @@ type loginFailures struct {
 // NewAuthManager returns nil when authentication is explicitly disabled with
 // HOMEKIT_PROXY_NO_AUTH=true. Without credentials and without that opt-out it
 // exits: the API can run shell commands, so it must not be open by accident.
-func NewAuthManager() *AuthManager {
+// Sessions are kept in sessions.db in dbPath, so they survive restarts.
+func NewAuthManager(dbPath string) *AuthManager {
 	username := os.Getenv("HOMEKIT_PROXY_USER")
 	password := os.Getenv("HOMEKIT_PROXY_PASSWORD")
 	staticToken := os.Getenv("HOMEKIT_PROXY_AUTH_TOKEN")
@@ -70,13 +75,48 @@ func NewAuthManager() *AuthManager {
 		os.Exit(1)
 	}
 
+	days := defaultSessionDays
+	if v := os.Getenv("HOMEKIT_PROXY_SESSION_DAYS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			slog.Error("[Auth] HOMEKIT_PROXY_SESSION_DAYS must be a whole number of days, 1 or more", "value", v)
+			os.Exit(1)
+		}
+		days = n
+	}
+
+	am, err := newAuthManager(username, password, staticToken,
+		filepath.Join(dbPath, "sessions.db"), time.Duration(days)*24*time.Hour)
+	if err != nil {
+		slog.Error("[Auth] Failed to open the session store", "err", err)
+		os.Exit(1)
+	}
+	slog.Info("[Auth] Sessions end after a period of inactivity", "days", days)
+	return am
+}
+
+func newAuthManager(username, password, staticToken, storePath string, ttl time.Duration) (*AuthManager, error) {
+	store, err := openSessionStore(storePath)
+	if err != nil {
+		return nil, err
+	}
+	removed, err := store.checkCredentials(username, password)
+	if err != nil {
+		store.close()
+		return nil, fmt.Errorf("check credentials: %w", err)
+	}
+	if removed > 0 {
+		slog.Warn("[Auth] Username or password changed, signed out all sessions", "sessions", removed)
+	}
+
 	return &AuthManager{
 		username:    username,
 		password:    password,
 		staticToken: staticToken,
-		sessions:    make(map[string]*Session),
+		sessionTTL:  ttl,
+		sessions:    store,
 		failures:    make(map[string]*loginFailures),
-	}
+	}, nil
 }
 
 func (am *AuthManager) IsEnabled() bool {
@@ -95,6 +135,9 @@ func (am *AuthManager) Login(username, password, clientIP string) (string, error
 
 	now := time.Now()
 	am.cleanupLocked(now)
+	if err := am.sessions.removeExpired(now); err != nil {
+		slog.Error("[Auth] Failed to remove expired sessions", "err", err)
+	}
 
 	if f := am.failures[clientIP]; f != nil && now.Before(f.lockedUntil) {
 		slog.Warn("[Auth] Login rejected, client locked out", "ip", clientIP, "until", f.lockedUntil)
@@ -115,9 +158,8 @@ func (am *AuthManager) Login(username, password, clientIP string) (string, error
 	}
 
 	token := base64.URLEncoding.EncodeToString(tokenBytes)
-	am.sessions[token] = &Session{
-		Token:     token,
-		ExpiresAt: now.Add(SessionTTL),
+	if err := am.sessions.add(token, now, now.Add(am.sessionTTL)); err != nil {
+		return "", fmt.Errorf("failed to store session: %w", err)
 	}
 
 	slog.Info("[Auth] User logged in", "ip", clientIP)
@@ -145,33 +187,49 @@ func (am *AuthManager) recordFailureLocked(clientIP string, now time.Time) {
 	}
 }
 
+// ValidateSession reports whether token is the static token or a live session.
 func (am *AuthManager) ValidateSession(token string) bool {
+	ok, _ := am.checkSession(token)
+	return ok
+}
+
+// checkSession validates token and, for a session, slides its expiry forward
+// (at most once per sessionRefreshInterval). refreshed reports that it did, so
+// the caller can renew the cookie to match.
+func (am *AuthManager) checkSession(token string) (ok, refreshed bool) {
 	if !am.IsEnabled() {
-		return true // Authentication disabled
+		return true, false // Authentication disabled
 	}
-
 	if token == "" {
-		return false
+		return false, false
 	}
-
 	if am.validStaticToken(token) {
-		return true
+		return true, false
 	}
 
-	am.mu.Lock()
-	defer am.mu.Unlock()
-
-	session, exists := am.sessions[token]
-	if !exists {
-		return false
+	expires, found, err := am.sessions.expiry(token)
+	if err != nil {
+		slog.Error("[Auth] Failed to read session", "err", err)
+		return false, false
+	}
+	if !found {
+		return false, false
 	}
 
-	if time.Now().After(session.ExpiresAt) {
-		delete(am.sessions, token)
-		return false
+	now := time.Now()
+	if !now.Before(expires) {
+		am.sessions.remove(token)
+		return false, false
 	}
 
-	return true
+	if expires.Sub(now) < am.sessionTTL-sessionRefreshInterval {
+		if err := am.sessions.extend(token, now.Add(am.sessionTTL)); err != nil {
+			slog.Error("[Auth] Failed to extend session", "err", err)
+			return true, false
+		}
+		return true, true
+	}
+	return true, false
 }
 
 func (am *AuthManager) validStaticToken(token string) bool {
@@ -183,24 +241,62 @@ func (am *AuthManager) Logout(token string) {
 		return
 	}
 
-	am.mu.Lock()
-	delete(am.sessions, token)
-	am.mu.Unlock()
+	if err := am.sessions.remove(token); err != nil {
+		slog.Error("[Auth] Failed to remove session", "err", err)
+	}
 	slog.Info("[Auth] User logged out")
 }
 
-// cleanupLocked drops expired sessions and stale failure records. Caller holds am.mu.
+// SetSessionCookie sends the session cookie, lasting as long as the session.
+//
+// SameSite is Lax rather than Strict: Strict cookies are left out when the
+// page is opened from another app or site, which shows the login page to an
+// installed web app although its session is valid. Lax still keeps the cookie
+// off cross-site POSTs, and every request that changes anything is a POST.
+func (am *AuthManager) SetSessionCookie(w http.ResponseWriter, token string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     SessionCookieName,
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   int(am.sessionTTL / time.Second),
+	})
+}
+
+// ClearSessionCookie tells the browser to drop the session cookie.
+func ClearSessionCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     SessionCookieName,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   -1,
+	})
+}
+
+// cleanupLocked drops stale failure records. Caller holds am.mu.
 func (am *AuthManager) cleanupLocked(now time.Time) {
-	for token, session := range am.sessions {
-		if now.After(session.ExpiresAt) {
-			delete(am.sessions, token)
-		}
-	}
 	for ip, f := range am.failures {
 		if now.After(f.lockedUntil) && now.Sub(f.lastFailure) > maxLockout {
 			delete(am.failures, ip)
 		}
 	}
+}
+
+// sessionFromCookie validates the request's session cookie and renews the
+// cookie when the session was extended.
+func (am *AuthManager) sessionFromCookie(w http.ResponseWriter, r *http.Request) bool {
+	cookie, err := r.Cookie(SessionCookieName)
+	if err != nil {
+		return false
+	}
+	ok, refreshed := am.checkSession(cookie.Value)
+	if refreshed {
+		am.SetSessionCookie(w, cookie.Value)
+	}
+	return ok
 }
 
 func (am *AuthManager) RequireAuth(handler http.HandlerFunc) http.HandlerFunc {
@@ -210,14 +306,7 @@ func (am *AuthManager) RequireAuth(handler http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 
-		// Check session cookie
-		cookie, err := r.Cookie("homekit_proxy_session")
-		if err != nil {
-			am.sendUnauthorized(w)
-			return
-		}
-
-		if !am.ValidateSession(cookie.Value) {
+		if !am.sessionFromCookie(w, r) {
 			am.sendUnauthorized(w)
 			return
 		}
@@ -234,8 +323,7 @@ func (am *AuthManager) RequireAuthForAPI(handler http.HandlerFunc) http.HandlerF
 		}
 
 		// Check session cookie first
-		cookie, err := r.Cookie("homekit_proxy_session")
-		if err == nil && am.ValidateSession(cookie.Value) {
+		if am.sessionFromCookie(w, r) {
 			handler(w, r)
 			return
 		}

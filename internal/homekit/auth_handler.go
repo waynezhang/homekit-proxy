@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"time"
 
 	"github.com/waynezhang/homekit-proxy/internal/auth"
 )
@@ -53,17 +52,7 @@ func (m *HMManager) handleAPILogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	
-	// Set session cookie
-	cookie := &http.Cookie{
-		Name:     "homekit_proxy_session",
-		Value:    token,
-		Path:     "/",
-		HttpOnly: true,
-		SameSite: http.SameSiteStrictMode,
-		Expires:  time.Now().Add(auth.SessionTTL),
-	}
-	
-	http.SetCookie(w, cookie)
+	m.authManager.SetSessionCookie(w, token)
 	
 	w.Header().Set("Content-Type", "application/json")
 	w.Write([]byte(`{"success": true}`))
@@ -71,22 +60,12 @@ func (m *HMManager) handleAPILogin(w http.ResponseWriter, r *http.Request) {
 
 func (m *HMManager) handleAPILogout(w http.ResponseWriter, r *http.Request) {
 	// Get session cookie
-	cookie, err := r.Cookie("homekit_proxy_session")
+	cookie, err := r.Cookie(auth.SessionCookieName)
 	if err == nil {
 		m.authManager.Logout(cookie.Value)
 	}
 	
-	// Clear session cookie
-	clearCookie := &http.Cookie{
-		Name:     "homekit_proxy_session",
-		Value:    "",
-		Path:     "/",
-		HttpOnly: true,
-		SameSite: http.SameSiteStrictMode,
-		Expires:  time.Now().Add(-1 * time.Hour),
-	}
-	
-	http.SetCookie(w, clearCookie)
+	auth.ClearSessionCookie(w)
 	
 	w.Header().Set("Content-Type", "application/json")
 	w.Write([]byte(`{"success": true}`))
@@ -101,7 +80,7 @@ func (m *HMManager) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	
 	// Check session cookie
-	cookie, err := r.Cookie("homekit_proxy_session")
+	cookie, err := r.Cookie(auth.SessionCookieName)
 	authenticated := err == nil && m.authManager.ValidateSession(cookie.Value)
 	
 	resp := map[string]interface{}{

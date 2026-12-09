@@ -44,7 +44,7 @@ const (
 func Serve(cfgDir string, dbPath string) {
 	// Created once, so sessions, login lockouts and the database connection
 	// survive reloads.
-	authManager := auth.NewAuthManager()
+	authManager := auth.NewAuthManager(dbPath)
 	actionLog, err := actionlog.New(filepath.Join(dbPath, "action_log.db"))
 	utils.CheckFatalError(err, "[ActionLog] Failed to initialize action log")
 
