@@ -37,29 +37,36 @@ func (r *AutomationRunner) Start(t time.Time, ctx context.Context) {
 	r.NextRun = next
 
 	slog.Info("[Automation] Scheduling next run time", "rule", r.Config.Name, "time", next)
-	go func() {
-		duration := next.Sub(now)
-		time.AfterFunc(duration, func() {
-			select {
-			case <-ctx.Done():
-				slog.Info("[Automation] Context is done, cancelling", "name", r.Config.Name, "cmd", r.Config.Cmd)
-			default:
-				if r.Config.Enabled {
-					slog.Info("[Automation] Running automtion task", "name", r.Config.Name, "cmd", r.Config.Cmd)
+	// On reload, drop the pending run instead of keeping the timer until it
+	// fires. context.AfterFunc needs no goroutine; the timer unregisters it.
+	// A negative offset can make the delay negative, firing the timer at once,
+	// so the callback waits until stopOnCancel is set.
+	ready := make(chan struct{})
+	var stopOnCancel func() bool
+	timer := time.AfterFunc(next.Sub(now), func() {
+		<-ready
+		stopOnCancel()
+		select {
+		case <-ctx.Done():
+			slog.Info("[Automation] Context is done, cancelling", "name", r.Config.Name, "cmd", r.Config.Cmd)
+		default:
+			if r.Config.Enabled {
+				slog.Info("[Automation] Running automtion task", "name", r.Config.Name, "cmd", r.Config.Cmd)
 
-					_, err := utils.Exec(r.Config.Cmd)
-					r.LastRun = time.Now()
-					r.LastError = err
-					r.ActionLog.LogAction(fmt.Sprintf("Automation %d", r.Config.Id), "automation_run", "success")
-					r.sendNtfyNotification()
-				} else {
-					slog.Info("[Automation] Skipping automtion task", "name", r.Config.Name, "cmd", r.Config.Cmd)
-				}
-
-				r.Start(ref, ctx)
+				_, err := utils.Exec(r.Config.Cmd)
+				r.LastRun = time.Now()
+				r.LastError = err
+				r.ActionLog.LogAction(fmt.Sprintf("Automation %d", r.Config.Id), "automation_run", "success")
+				r.sendNtfyNotification()
+			} else {
+				slog.Info("[Automation] Skipping automtion task", "name", r.Config.Name, "cmd", r.Config.Cmd)
 			}
-		})
-	}()
+
+			r.Start(ref, ctx)
+		}
+	})
+	stopOnCancel = context.AfterFunc(ctx, func() { timer.Stop() })
+	close(ready)
 }
 
 func (r *AutomationRunner) sendNtfyNotification() {

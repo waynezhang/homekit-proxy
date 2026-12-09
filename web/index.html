@@ -52,6 +52,9 @@
 
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE" crossorigin="anonymous"></script>
+
+    <!-- cronstrue: cron expressions to plain English -->
+    <script src="https://cdn.jsdelivr.net/npm/cronstrue@3.66.0/dist/cronstrue.min.js" integrity="sha384-nKWjZIRvw+a58MT3wIwiZtKmG90ZqYvEWkJ4XuSpJVMEGXprh+oTgxiQjPHp8Vyj" crossorigin="anonymous"></script>
     
     <!-- Custom CSS for mobile optimizations -->
     <style>
@@ -487,12 +490,23 @@
 
             <!-- Automations Tab -->
             <section v-show="activeTab === 'automations'">
-                <h2 class="text-lg font-semibold text-gray-900 dark:text-gray-50 mb-6 flex items-center">
-                    <svg class="w-5 h-5 mr-2 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                    </svg>
-                    Automations
-                </h2>
+                <div class="mb-6 flex items-center justify-between">
+                    <h2 class="text-lg font-semibold text-gray-900 dark:text-gray-50 flex items-center">
+                        <svg class="w-5 h-5 mr-2 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        Automations
+                    </h2>
+                    <button
+                        @click="openAutomationEditor()"
+                        class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-white bg-amber-600 hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-amber-500"
+                    >
+                        <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                        </svg>
+                        Add Automation
+                    </button>
+                </div>
                 
                 <!-- Group Index/Shortcuts -->
                 <div class="mb-6 bg-white dark:bg-gray-800 rounded-lg card-shadow border border-gray-200 dark:border-gray-700 p-4">
@@ -562,6 +576,20 @@
                             </div>
                             <div class="ml-4 flex items-center">
                                 <button
+                                    @click="openAutomationEditor(automation)"
+                                    title="Edit"
+                                    class="mr-2 inline-flex items-center px-2 py-1 border border-gray-300 dark:border-gray-600 text-xs leading-4 font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-amber-500"
+                                >
+                                    Edit
+                                </button>
+                                <button
+                                    @click="deleteAutomation(automation)"
+                                    title="Delete"
+                                    class="mr-2 inline-flex items-center px-2 py-1 border border-red-300 dark:border-red-800 text-xs leading-4 font-medium rounded-md text-red-700 dark:text-red-400 bg-white dark:bg-gray-800 hover:bg-red-50 dark:hover:bg-red-900/40 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500"
+                                >
+                                    Delete
+                                </button>
+                                <button
                                     @click="runAutomation(automation.id)"
                                     class="mr-2 inline-flex items-center px-2 py-1 border border-transparent text-xs leading-4 font-medium rounded-md text-white bg-amber-600 hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-amber-500 disabled:opacity-50"
                                 >
@@ -614,6 +642,89 @@
                     </div>
                 </div>
             </section>
+
+            <!-- Automation Editor -->
+            <div
+                v-if="editor.open"
+                class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4"
+                @click.self="closeAutomationEditor()"
+                @keydown.esc="closeAutomationEditor()"
+            >
+                <form
+                    @submit.prevent="saveAutomation()"
+                    class="w-full max-w-lg bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+                >
+                    <h3 class="text-lg font-semibold text-gray-900 dark:text-gray-50">
+                        {{ editor.id === null ? 'Add Automation' : 'Edit Automation #' + editor.id }}
+                    </h3>
+
+                    <div v-if="editor.error" class="bg-red-50 border border-red-200 text-red-800 dark:bg-red-900/50 dark:border-red-800/50 dark:text-red-400 rounded p-3 text-sm">
+                        {{ editor.error }}
+                    </div>
+
+                    <label class="block">
+                        <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Name</span>
+                        <input v-model="editor.form.name" required maxlength="100" type="text"
+                            class="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm">
+                    </label>
+
+                    <label class="block">
+                        <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Group</span>
+                        <input v-model="editor.form.group" maxlength="100" type="text" list="automation-groups"
+                            class="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm">
+                        <datalist id="automation-groups">
+                            <option v-for="g in automationGroups" :key="g" :value="g"></option>
+                        </datalist>
+                    </label>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <label class="block sm:col-span-2">
+                            <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Schedule</span>
+                            <input v-model="editor.form.cron" required type="text" placeholder="0 7 * * *"
+                                class="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm font-mono">
+                            <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">5-field cron (minute hour day month weekday), or <code>@daily</code>, <code>@hourly</code>, <code>@every 90m</code></span>
+                        </label>
+                        <div v-if="editor.form.cron.trim()" class="sm:col-span-3 -mt-2 rounded-md p-3 text-xs" aria-live="polite"
+                            :class="cronPreview.valid === false ? 'bg-red-50 text-red-800 dark:bg-red-900/40 dark:text-red-300' : 'bg-amber-50 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200'">
+                            <template v-if="cronPreview.valid === true">
+                                <p class="font-medium text-sm">{{ cronPreview.description }}</p>
+                                <p class="mt-1">
+                                    <span class="opacity-75">Next:</span>
+                                    {{ cronPreview.next.map(formatRunTime).join(' · ') }}
+                                </p>
+                            </template>
+                            <p v-else-if="cronPreview.valid === false">{{ cronPreview.error }}</p>
+                            <p v-else class="opacity-75">Checking…</p>
+                        </div>
+                        <label class="block">
+                            <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Tolerance (s)</span>
+                            <input v-model.number="editor.form.offset" type="number" min="0" max="86400" step="1"
+                                class="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm">
+                            <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Random ± seconds</span>
+                        </label>
+                    </div>
+
+                    <label class="block">
+                        <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Command</span>
+                        <textarea v-model="editor.form.cmd" required rows="4" maxlength="4096" spellcheck="false"
+                            class="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-xs font-mono"></textarea>
+                        <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Run with <code>sh -c</code> on the server.</span>
+                    </label>
+
+                    <p v-if="editor.id === null" class="text-xs text-gray-500 dark:text-gray-400">New automations start disabled.</p>
+
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button type="button" @click="closeAutomationEditor()" :disabled="editor.saving"
+                            class="px-4 py-2 text-sm font-medium rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50">
+                            Cancel
+                        </button>
+                        <button type="submit" :disabled="editor.saving"
+                            class="px-4 py-2 text-sm font-medium rounded-md text-white bg-amber-600 hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-amber-500 disabled:opacity-50">
+                            {{ editor.saving ? 'Saving…' : 'Save' }}
+                        </button>
+                    </div>
+                </form>
+            </div>
 
             <!-- Action Log Tab -->
             <section v-show="activeTab === 'action_logs'">
@@ -697,7 +808,18 @@
                     authStatus: {
                         enabled: false,
                         authenticated: false
-                    }
+                    },
+                    editor: {
+                        open: false,
+                        id: null,
+                        saving: false,
+                        error: '',
+                        form: { name: '', group: '', cron: '', offset: 0, cmd: '' }
+                    },
+                    // Live preview of editor.form.cron. valid: null while checking.
+                    cronPreview: { valid: null, error: '', description: '', next: [] },
+                    cronPreviewTimer: null,
+                    cronPreviewSeq: 0
                 };
             },
             computed: {
@@ -732,6 +854,10 @@
                     return areaGroups;
                 },
                 
+                automationGroups() {
+                    return [...new Set(this.data.automations.map(a => a.group).filter(Boolean))].sort();
+                },
+
                 groupedAutomations() {
                     const groups = {};
                     
@@ -763,6 +889,9 @@
                 }
             },
             watch: {
+                'editor.form.cron'(expr) {
+                    this.scheduleCronPreview(expr);
+                },
                 activeTab(newTab) {
                     if (newTab === 'action_logs') {
                         this.fetchActionLogs();
@@ -963,6 +1092,154 @@
                     }
                 },
                 
+                // Validation and next runs come from the server, which uses the same
+                // parser as the scheduler; the description is made here. Debounced.
+                scheduleCronPreview(expr) {
+                    clearTimeout(this.cronPreviewTimer);
+                    const seq = ++this.cronPreviewSeq;
+                    this.cronPreview = { valid: null, error: '', description: '', next: [] };
+                    expr = (expr || '').trim();
+                    if (!expr) return;
+
+                    this.cronPreviewTimer = setTimeout(async () => {
+                        try {
+                            const response = await apiFetch('/s/cron?expr=' + encodeURIComponent(expr));
+                            const result = await response.json();
+                            if (seq !== this.cronPreviewSeq) return; // a newer input superseded this one
+                            this.cronPreview = {
+                                valid: result.valid,
+                                error: result.error || '',
+                                description: result.valid ? this.describeCron(expr) : '',
+                                next: result.next || []
+                            };
+                        } catch (error) {
+                            if (seq === this.cronPreviewSeq) {
+                                this.cronPreview = { valid: false, error: 'Could not check schedule: ' + error.message, description: '', next: [] };
+                            }
+                        }
+                    }, 300);
+                },
+
+                describeCron(expr) {
+                    const lower = expr.toLowerCase();
+                    const descriptors = {
+                        '@yearly': 'Once a year, at midnight on January 1',
+                        '@annually': 'Once a year, at midnight on January 1',
+                        '@monthly': 'Once a month, at midnight on the 1st',
+                        '@weekly': 'Once a week, at midnight on Sunday',
+                        '@daily': 'Once a day, at midnight',
+                        '@midnight': 'Once a day, at midnight',
+                        '@hourly': 'Once an hour, at the start of the hour'
+                    };
+                    if (descriptors[lower]) return descriptors[lower];
+                    if (lower.startsWith('@every ')) return 'Every ' + expr.slice(7).trim();
+
+                    // The scheduler allows the weekday field to be left out.
+                    const fields = expr.split(/\s+/);
+                    return this.describeCrontab(fields.length === 4 ? expr + ' *' : expr);
+                },
+
+                describeCrontab(expr) {
+                    try {
+                        return cronstrue.toString(expr, { use24HourTimeFormat: true, verbose: false });
+                    } catch (e) {
+                        return expr;
+                    }
+                },
+
+                formatRunTime(iso) {
+                    return new Date(iso).toLocaleString(undefined, {
+                        weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false
+                    });
+                },
+
+                openAutomationEditor(automation = null) {
+                    this.editor.id = automation ? automation.id : null;
+                    this.editor.form = automation
+                        ? { name: automation.name, group: automation.group, cron: automation.cron, offset: automation.tolerance, cmd: automation.cmd }
+                        : { name: '', group: '', cron: '', offset: 0, cmd: '' };
+                    this.editor.error = '';
+                    this.editor.saving = false;
+                    this.editor.open = true;
+                },
+
+                closeAutomationEditor() {
+                    if (!this.editor.saving) {
+                        this.editor.open = false;
+                    }
+                },
+
+                async saveAutomation() {
+                    const isNew = this.editor.id === null;
+                    const url = isNew ? '/s/a' : `/s/a/${this.editor.id}/update`;
+                    const form = { ...this.editor.form, offset: Number(this.editor.form.offset) || 0 };
+
+                    this.editor.saving = true;
+                    this.editor.error = '';
+                    try {
+                        const response = await apiFetch(url, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(form)
+                        });
+                        const result = await response.json().catch(() => ({}));
+                        if (!response.ok) {
+                            throw new Error(result.error || `Save failed (${response.status})`);
+                        }
+
+                        this.editor.saving = false;
+                        this.editor.open = false;
+                        this.showAlert(isNew ? `Created automation #${result.id}. Reloading…` : `Saved automation #${this.editor.id}. Reloading…`, 'info');
+                        await this.refreshAfterConfigChange();
+                    } catch (error) {
+                        this.editor.error = error.message;
+                        this.editor.saving = false;
+                    }
+                },
+
+                async deleteAutomation(automation) {
+                    if (!confirm(`Delete automation #${automation.id} "${automation.name}"? This removes it from automation.yaml.`)) {
+                        return;
+                    }
+                    try {
+                        const response = await apiFetch(`/s/a/${automation.id}/delete`, { method: 'POST' });
+                        const result = await response.json().catch(() => ({}));
+                        if (!response.ok) {
+                            throw new Error(result.error || `Delete failed (${response.status})`);
+                        }
+                        this.showAlert(`Deleted automation #${automation.id}. Reloading…`, 'info');
+                        await this.refreshAfterConfigChange();
+                    } catch (error) {
+                        this.showAlert('Failed to delete automation: ' + error.message, 'error');
+                    }
+                },
+
+                // Saving automation.yaml makes the server reload its config. Wait
+                // until it reports a new start time, then show the new data.
+                async refreshAfterConfigChange() {
+                    const before = this.data.started_at;
+                    this.loading = true;
+                    const deadline = Date.now() + 15000;
+                    while (Date.now() < deadline) {
+                        await new Promise(r => setTimeout(r, 400));
+                        try {
+                            const response = await apiFetch('/s/all');
+                            if (response.ok) {
+                                const data = await response.json();
+                                if (data.started_at !== before) {
+                                    this.data = data;
+                                    this.loading = false;
+                                    return;
+                                }
+                            }
+                        } catch (error) {
+                            // Server restarting.
+                        }
+                    }
+                    this.loading = false;
+                    this.showAlert('Saved, but the server has not reloaded yet. Check its log, then refresh the page.', 'error');
+                },
+
                 showCharacteristicLog(characteristic) {
                     this.activeTab = 'action_logs';
                     this.entityIdFilter = characteristic.name;

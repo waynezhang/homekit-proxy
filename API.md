@@ -91,10 +91,80 @@ Enables or disables an automation. State is persisted to the action log DB and s
 
 ---
 
+### `POST /s/a/{id}/run`
+Runs an automation's command immediately, whether or not it is enabled.
+
+**Response:**
+```json
+{ "result": "OK" }
+```
+
+---
+
+## Editing Automations
+
+These endpoints edit `automation.yaml`. The server then reloads its configuration, as it does when the file is edited by hand, so the change takes effect about a second after the response. Comments in the file are kept.
+
+The editable fields are:
+
+| Field | Description |
+|---|---|
+| `name` | Required, single line, at most 100 characters. |
+| `cron` | Required. A 5-field cron expression (`minute hour day month weekday`) or a descriptor such as `@daily` or `@every 90m`. English phrases such as `every 5 minutes` are rejected. |
+| `cmd` | Required, at most 4096 characters. Run with `sh -c`. |
+| `offset` | Random tolerance in seconds, `0`–`86400`. Shown as `tolerance` in `/s/all`. |
+| `group` | Optional, single line, at most 100 characters. |
+
+> Anyone who can call these endpoints can run any command on the host. Keep authentication enabled.
+
+### `GET /s/cron?expr={schedule}`
+Checks a schedule with the same parser the scheduler uses, without saving anything. Used by the editor's live preview.
+
+**Response:**
+```json
+{ "valid": true, "next": ["2026-12-10T07:00:00+09:00", "2026-12-11T07:00:00+09:00", "2026-12-14T07:00:00+09:00"] }
+```
+```json
+{ "valid": false, "error": "Expected 4 to 5 fields, found 6: 0 * * * * *" }
+```
+
+### `POST /s/a`
+Creates an automation. Its id is one higher than the highest existing id. New automations start disabled.
+
+**Request:**
+```json
+{ "name": "Night lights", "cron": "0 22 * * *", "cmd": "lights off", "offset": 30, "group": "Lights" }
+```
+
+**Response:**
+```json
+{ "result": "OK", "id": 6 }
+```
+
+### `POST /s/a/{id}/update`
+Replaces the editable fields of an automation. The request body is the same as for create; all fields are written.
+
+**Response:**
+```json
+{ "result": "OK" }
+```
+
+### `POST /s/a/{id}/delete`
+Removes an automation from `automation.yaml`.
+
+**Response:**
+```json
+{ "result": "OK" }
+```
+
+---
+
 ## Error Responses
 
 | Status | Condition |
 |---|---|
-| `400` | Invalid method, malformed body, invalid ID, non-boolean value |
+| `400` | Malformed body, invalid ID, non-boolean value, invalid automation field (the `error` field says which) |
 | `401` | Missing or invalid bearer token (protected endpoints) |
+| `404` | Automation not found (update, delete) |
+| `405` | Wrong HTTP method |
 | `500` | Command execution failure, DB error |

@@ -58,15 +58,24 @@ func (r *CharacteristicRunner) Start(ctx context.Context) {
 		return
 	}
 
+	interval := time.Duration(r.Config.Poll) * time.Second
+	if interval <= 0 {
+		// Without this, a missing or zero poll would run the getter in a busy loop.
+		slog.Warn("[Characteristcs] No poll interval set, polling every 60 seconds", "name", r.Name)
+		interval = 60 * time.Second
+	}
+
 	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
 		for {
+			r.runGetter()
 			select {
 			case <-ctx.Done():
-				slog.Info("[Characteristcs] Context is done, cancelling", "name", r.Name)
-			default:
-				r.runGetter()
+				slog.Debug("[Characteristcs] Stopped polling", "name", r.Name)
+				return
+			case <-ticker.C:
 			}
-			time.Sleep(time.Duration(r.Config.Poll) * time.Second)
 		}
 	}()
 }

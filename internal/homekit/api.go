@@ -22,6 +22,8 @@ func (m *HMManager) startHealthCheckHandler() {
 func (m *HMManager) startAPIHandler() {
 	handleGetAll(m)
 	handleUpdate(m)
+	handleAutomationEdit(m)
+	handleCronPreview(m)
 }
 
 func handleGetAll(m *HMManager) {
@@ -158,8 +160,9 @@ func handleUpdate(m *HMManager) {
 
 func (m *HMManager) getAllStat() stat.Stat {
     st := stat.Stat{
-        Now:  time.Now(),
-        Name: m.root.b.Name(),
+        Now:       time.Now(),
+        StartedAt: m.startedAt,
+        Name:      m.root.b.Name(),
 
 	}
 

@@ -29,6 +29,7 @@ type CharacteristicsStat struct {
 
 type Stat struct {
 	Now             time.Time              `json:"now"`
+	StartedAt       time.Time              `json:"started_at"` // changes on every config reload
 	Name            string                 `json:"name"`
 	Characteristics []*CharacteristicsStat `json:"characteristics"`
 	Automations     []*AutomationStat      `json:"automations"`

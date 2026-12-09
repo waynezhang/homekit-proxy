@@ -2,13 +2,14 @@ package homekit
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/brutella/hap"
-	"github.com/radovskyb/watcher"
 	"github.com/waynezhang/homekit-proxy/internal/actionlog"
 	"github.com/waynezhang/homekit-proxy/internal/auth"
 	"github.com/waynezhang/homekit-proxy/internal/config"
@@ -17,67 +18,111 @@ import (
 )
 
 type HMManager struct {
+	cfgDir      string
 	config      *config.Config
 	server      *hap.Server
 	root        *rootBridge
 	automations []*runner.AutomationRunner
 	actionLog   *actionlog.ActionLog
 	authManager *auth.AuthManager
-	cancel      context.CancelFunc
+	startedAt   time.Time
 }
 
 const (
-	serverEventServerInit serverEvent = iota + 1
-	serverEventServerPreparing
-	serverEventServerRunning
-	serverEventServerStopped
-	serverEventConfigFileChanged
+	// How often the config files are checked for changes. A change is applied
+	// once the files have stayed the same for one more check.
+	configPollInterval = 250 * time.Millisecond
+	// Wait before restarting a server that stopped by itself, so a persistent
+	// failure (port in use, network down) does not become a busy loop.
+	restartDelay = 2 * time.Second
 )
 
-type serverEvent int
-
+// Serve runs the server and reloads it whenever device.yaml or automation.yaml
+// changes. A new config is loaded and checked while the current server keeps
+// running; only if it is valid is the current server stopped, completely, and
+// the new one started. An invalid config is logged and the current one kept.
 func Serve(cfgDir string, dbPath string) {
-	ch := make(chan serverEvent, 1)
-	ch <- serverEventServerInit
-	defer close(ch)
-
-	// Created once so sessions and login lockouts survive config reloads.
+	// Created once, so sessions, login lockouts and the database connection
+	// survive reloads.
 	authManager := auth.NewAuthManager()
+	actionLog, err := actionlog.New(filepath.Join(dbPath, "action_log.db"))
+	utils.CheckFatalError(err, "[ActionLog] Failed to initialize action log")
 
-	var m *HMManager
+	// Watch before the first load, so a change made while loading is not missed.
+	changes := watchFiles(context.Background(), configPollInterval,
+		filepath.Join(cfgDir, "device.yaml"), filepath.Join(cfgDir, "automation.yaml"))
+
+	build := func() (*HMManager, error) {
+		return newManager(cfgDir, dbPath, actionLog, authManager)
+	}
+
+	m, err := build()
+	utils.CheckFatalError(err, "[Config] Failed to load config")
+
+	for {
+		ctx, cancel := context.WithCancel(context.Background())
+		stopped := make(chan error, 1)
+		go func(m *HMManager) { stopped <- m.run(ctx) }(m)
+
+		next := waitForValidChange(changes, stopped, build)
+		cancel()
+		if next != nil {
+			slog.Info("[Server] Reloading with the new config")
+			<-stopped // the old server has released its port and stopped its runners
+			m = next
+			continue
+		}
+
+		// The server stopped by itself, e.g. because its port was in use.
+		slog.Error("[Server] Restarting", "delay", restartDelay)
+		time.Sleep(restartDelay)
+		m = waitForValidConfig(changes, build)
+	}
+}
+
+// waitForValidChange waits until the config files change to a valid config and
+// returns a manager for it. Invalid configs are logged and skipped, leaving the
+// running server alone. It returns nil if the running server stops first.
+func waitForValidChange(changes <-chan struct{}, stopped <-chan error, build func() (*HMManager, error)) *HMManager {
 	for {
 		select {
-		case e := <-ch:
-			slog.Info("[State] State changed", "state", e)
-			switch e {
-			case serverEventServerInit:
-				go func() {
-					startWatchingConfigFiles(cfgDir, ch)
-				}()
-				ch <- serverEventServerPreparing
-			case serverEventServerPreparing:
-				m = new(cfgDir, dbPath, authManager)
-				go func() {
-					m.start()
-					ch <- serverEventServerStopped
-				}()
-				ch <- serverEventServerRunning
-			case serverEventServerStopped:
-				ch <- serverEventServerPreparing
-			case serverEventConfigFileChanged:
-				m.cancel()
+		case <-changes:
+			next, err := build()
+			if err != nil {
+				slog.Error("[Config] Config is invalid, keeping the running config until it is fixed", "err", err)
+				continue
 			}
+			return next
+		case err := <-stopped:
+			slog.Error("[Server] Server stopped unexpectedly", "err", err)
+			return nil
 		}
 	}
 }
 
-func new(cfgDir string, dbPath string, authManager *auth.AuthManager) *HMManager {
-	// Initialize action log first
-	actionLogPath := filepath.Join(dbPath, "action_log.db")
-	actionLog, err := actionlog.New(actionLogPath)
-	utils.CheckFatalError(err, "[ActionLog] Failed to initialize action log")
-	
-	cfg := config.Parse(cfgDir, dbPath, actionLog)
+// waitForValidConfig builds a new manager, retrying on each config change and
+// every restartDelay until it succeeds.
+func waitForValidConfig(changes <-chan struct{}, build func() (*HMManager, error)) *HMManager {
+	for {
+		m, err := build()
+		if err == nil {
+			return m
+		}
+		slog.Error("[Config] Config is invalid, waiting for it to be fixed", "err", err)
+		select {
+		case <-changes:
+		case <-time.After(restartDelay):
+		}
+	}
+}
+
+// newManager loads the config and builds a server for it, without starting
+// anything, so it can run while the previous server is still serving.
+func newManager(cfgDir string, dbPath string, actionLog *actionlog.ActionLog, authManager *auth.AuthManager) (*HMManager, error) {
+	cfg, err := config.Load(cfgDir, actionLog)
+	if err != nil {
+		return nil, err
+	}
 	root := parseConfig(&cfg, actionLog)
 	automations := automationRunnersFromConfig(cfg.Automations, &cfg.Ntfy, actionLog)
 
@@ -96,7 +141,9 @@ func new(cfgDir string, dbPath string, authManager *auth.AuthManager) *HMManager
 
 	store := hap.NewFsStore(dbPath)
 	server, err := hap.NewServer(store, root.b.A, root.accessories...)
-	utils.CheckFatalError(err, "[Server] Failed to build server")
+	if err != nil {
+		return nil, fmt.Errorf("build server: %w", err)
+	}
 
 	iface := os.Getenv("HOMEKIT_PROXY_IFACE")
 	if iface != "" {
@@ -114,18 +161,20 @@ func new(cfgDir string, dbPath string, authManager *auth.AuthManager) *HMManager
 	slog.Info("[Server] PIN code", "pin", cfg.Bridge.PinCode)
 
 	return &HMManager{
+		cfgDir:      cfgDir,
 		config:      &cfg,
 		server:      server,
 		root:        root,
 		automations: automations,
 		actionLog:   actionLog,
 		authManager: authManager,
-	}
+	}, nil
 }
 
-func (m *HMManager) start() {
-	ctx, cancel := context.WithCancel(context.Background())
-	m.cancel = cancel
+// run starts the runners and serves until ctx is cancelled or the server fails.
+// When it returns, the listener is closed and the runners are stopping.
+func (m *HMManager) run(ctx context.Context) error {
+	m.startedAt = time.Now()
 
 	for _, r := range m.root.runners {
 		r.Start(ctx)
@@ -141,6 +190,10 @@ func (m *HMManager) start() {
 
 	err := m.server.ListenAndServe(ctx)
 	slog.Info("[Server] Server is stopped", "reason", err)
+	if err == nil && ctx.Err() == nil {
+		err = errors.New("server stopped")
+	}
+	return err
 }
 
 func (m *HMManager) runAutomation(id int) error {
@@ -154,36 +207,4 @@ func (m *HMManager) runAutomation(id int) error {
 		}
 	}
 	return nil
-}
-
-func (m *HMManager) stop() {
-	if m.actionLog != nil {
-		m.actionLog.Close()
-	}
-	m.cancel()
-}
-
-func startWatchingConfigFiles(cfgDir string, ch chan serverEvent) {
-	w := watcher.New()
-	w.SetMaxEvents(1)
-	w.FilterOps(watcher.Write)
-	err := w.Add(cfgDir + "/device.yaml")
-	utils.CheckFatalError(err, "[FS] Failed to watch device.yaml")
-	err = w.Add(cfgDir + "/automation.yaml")
-	utils.CheckFatalError(err, "[FS] Failed to watch automation.yaml")
-
-	go func() {
-		for {
-			select {
-			case event := <-w.Event:
-				slog.Info("[FS] Config file changed", "event", event)
-				ch <- serverEventConfigFileChanged
-			case err := <-w.Error:
-				slog.Error("[FS] Received error", "err", err)
-			}
-		}
-	}()
-
-	err = w.Start(time.Millisecond * 100)
-	utils.CheckFatalError(err, "[FS] Failed to start watching files")
 }

@@ -1,12 +1,12 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 
 	"github.com/spf13/viper"
 	"github.com/waynezhang/homekit-proxy/internal/actionlog"
-	"github.com/waynezhang/homekit-proxy/internal/utils"
 )
 
 type Config struct {
@@ -60,23 +60,26 @@ type AutomationConfig struct {
 	Group   string
 }
 
-func Parse(configDir string, directory string, actionLog *actionlog.ActionLog) Config {
+// Load reads device.yaml and automation.yaml from configDir. It returns an
+// error instead of exiting, so a reload with a broken file can keep the
+// running config.
+func Load(configDir string, actionLog *actionlog.ActionLog) (Config, error) {
 	config := Config{}
 
-	// Parse device.yaml
 	deviceFile := filepath.Join(configDir, "device.yaml")
 	vDevice := viper.New()
 	vDevice.SetConfigFile(deviceFile)
-
-	err := vDevice.ReadInConfig()
-	utils.CheckFatalError(err, "Failed to parse device config file %s", deviceFile)
+	if err := vDevice.ReadInConfig(); err != nil {
+		return config, fmt.Errorf("parse %s: %w", deviceFile, err)
+	}
 
 	var deviceConfig struct {
 		Bridge      BridgeConfig
 		Accessories []*AccessoriesConfig
 	}
-	err = vDevice.Unmarshal(&deviceConfig)
-	utils.CheckFatalError(err, "Failed to parse device config file %s", deviceFile)
+	if err := vDevice.Unmarshal(&deviceConfig); err != nil {
+		return config, fmt.Errorf("parse %s: %w", deviceFile, err)
+	}
 
 	config.Bridge = deviceConfig.Bridge
 	config.Accessories = deviceConfig.Accessories
@@ -85,19 +88,19 @@ func Parse(configDir string, directory string, actionLog *actionlog.ActionLog) C
 		config.Ntfy.Topic = ntfyTopic
 	}
 
-	// Parse automation.yaml
 	automationFile := filepath.Join(configDir, "automation.yaml")
 	vAutomation := viper.New()
 	vAutomation.SetConfigFile(automationFile)
-
-	err = vAutomation.ReadInConfig()
-	utils.CheckFatalError(err, "Failed to parse automation config file %s", automationFile)
+	if err := vAutomation.ReadInConfig(); err != nil {
+		return config, fmt.Errorf("parse %s: %w", automationFile, err)
+	}
 
 	var automationConfig struct {
 		Automations []*AutomationConfig
 	}
-	err = vAutomation.Unmarshal(&automationConfig)
-	utils.CheckFatalError(err, "Failed to parse automation config file %s", automationFile)
+	if err := vAutomation.Unmarshal(&automationConfig); err != nil {
+		return config, fmt.Errorf("parse %s: %w", automationFile, err)
+	}
 
 	config.Automations = automationConfig.Automations
 	config.actionLog = actionLog
@@ -107,7 +110,7 @@ func Parse(configDir string, directory string, actionLog *actionlog.ActionLog) C
 		a.Enabled = actionLog.GetAutomationEnabled(a.Id, false)
 	}
 
-	return config
+	return config, nil
 }
 
 func (cfg *Config) SetAutomationEnabled(id int, enabled bool) {
