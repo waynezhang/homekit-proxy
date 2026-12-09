@@ -21,7 +21,8 @@
         window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', updateThemeColor);
     </script>
     
-    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Pinned version. No integrity hash: cdn.tailwindcss.com sends no CORS header, so the browser could not check one. -->
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
     <script>
         tailwind.config = {
             darkMode: 'media'
