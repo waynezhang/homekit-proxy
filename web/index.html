@@ -943,7 +943,7 @@
                     try {
                         let url = '/s/action_logs';
                         if (this.entityIdFilter) {
-                            url += `?entity_id=${this.entityIdFilter}`;
+                            url += `?entity_id=${encodeURIComponent(this.entityIdFilter)}`;
                         }
                         const response = await apiFetch(url);
                         if (!response.ok) throw new Error('Failed to fetch action logs');
@@ -959,8 +959,13 @@
                         existingChart.destroy();
                     }
 
+                    // The type of a current characteristic, or for a name that is no longer
+                    // in device.yaml (e.g. renamed), the type recorded in its log entries.
                     const characteristics = this.data.characteristics.filter(c => c.name === this.entityIdFilter);
-                    const characteristicType = characteristics.length > 0 ? characteristics[0].type : 'Unknown';
+                    const logged = this.actionLogs.find(l => l.entity_id === this.entityIdFilter);
+                    const characteristicType = characteristics.length > 0
+                        ? characteristics[0].type
+                        : (logged ? logged.characteristic_type : 'Unknown');
 
                     let chartData = {
                         labels: [],
@@ -975,7 +980,7 @@
 
                     if (this.entityIdFilter) {
                         try {
-                            const response = await apiFetch(`/s/action_logs?entity_id=${this.entityIdFilter}&characteristic_type=${characteristicType}`);
+                            const response = await apiFetch(`/s/action_logs?entity_id=${encodeURIComponent(this.entityIdFilter)}&characteristic_type=${encodeURIComponent(characteristicType)}`);
                             if (!response.ok) throw new Error('Failed to fetch chart data');
                             const fetchedData = await response.json();
                             if (fetchedData && fetchedData.length > 0) {

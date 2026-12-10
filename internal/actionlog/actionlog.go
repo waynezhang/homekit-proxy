@@ -180,13 +180,20 @@ func (al *ActionLog) GetLogsByEntity(entityID string, limit int) ([]LogEntry, er
 	return logs, nil
 }
 
+// GetLogsByEntityAndCharacteristicType returns the newest limit entries for
+// one characteristic, oldest first, as a chart draws them. (It used to return
+// the oldest entries, so a chart stopped once a characteristic had more than
+// limit of them.)
 func (al *ActionLog) GetLogsByEntityAndCharacteristicType(entityID, characteristicType string, limit int) ([]LogEntry, error) {
 	query := `
-	SELECT id, entity_id, characteristic_type, new_value, timestamp
-	FROM action_logs
-	WHERE entity_id = ? AND characteristic_type = ?
+	SELECT id, entity_id, characteristic_type, new_value, timestamp FROM (
+		SELECT id, entity_id, characteristic_type, new_value, timestamp
+		FROM action_logs
+		WHERE entity_id = ? AND characteristic_type = ?
+		ORDER BY timestamp DESC
+		LIMIT ?
+	)
 	ORDER BY timestamp ASC
-	LIMIT ?
 	`
 
 	rows, err := al.db.Query(query, entityID, characteristicType, limit)
