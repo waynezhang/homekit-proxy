@@ -112,7 +112,7 @@ The editable fields are:
 | `name` | Required, single line, at most 100 characters. |
 | `cron` | Required. A 5-field cron expression (`minute hour day month weekday`) or a descriptor such as `@daily` or `@every 90m`. English phrases such as `every 5 minutes` are rejected. |
 | `cmd` | Required, at most 4096 characters. Run with `sh -c`. |
-| `offset` | Random tolerance in seconds, `0`–`86400`. Shown as `tolerance` in `/s/all`. |
+| `offset` | Random offset in seconds, `0`–`86400`: each run moves by a random amount up to this many seconds earlier or later. Shown as `tolerance` in `/s/all`. |
 | `group` | Optional, single line, at most 100 characters. |
 
 > Anyone who can call these endpoints can run any command on the host. Keep authentication enabled.

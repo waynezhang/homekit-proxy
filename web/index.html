@@ -146,7 +146,7 @@
 <body class="bg-gray-100 text-gray-900 dark:bg-gray-950 dark:text-gray-300 antialiased">
     <div id="app" class="min-h-screen">
         <!-- Header -->
-        <header class="glass pt-safe sticky top-0 z-40 border-b border-gray-200/70 dark:border-gray-800">
+        <header ref="header" class="glass pt-safe sticky top-0 z-40 border-b border-gray-200/70 dark:border-gray-800">
             <div class="max-w-5xl mx-auto px-4 pt-3 pb-2">
                 <div class="flex items-end justify-between gap-3">
                     <div class="min-w-0">
@@ -355,7 +355,7 @@
                                     <p class="text-sm font-medium text-gray-900 dark:text-gray-100">Schedule</p>
                                     <p class="text-sm text-gray-600 dark:text-gray-300">{{ describeCron(sheetAutomation.cron) }}</p>
                                     <p class="text-xs text-gray-400 font-mono mt-0.5">
-                                        {{ sheetAutomation.cron }}<span v-if="sheetAutomation.tolerance"> ± {{ sheetAutomation.tolerance }}s</span>
+                                        {{ sheetAutomation.cron }}<span v-if="sheetAutomation.tolerance"> · random offset ± {{ sheetAutomation.tolerance }}s</span>
                                     </p>
                                 </div>
                                 <div class="flex items-center justify-between gap-3 px-4 py-3">
@@ -454,10 +454,10 @@
                             <p v-else class="opacity-75">Checking…</p>
                         </div>
                         <label class="block">
-                            <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Tolerance (s)</span>
+                            <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Random offset (s)</span>
                             <input v-model.number="editor.form.offset" type="number" min="0" max="86400" step="1"
                                 class="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm">
-                            <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Random ± seconds</span>
+                            <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Each run moves by a random amount, up to this many seconds earlier or later. 0 runs on time.</span>
                         </label>
                     </div>
 
@@ -485,16 +485,22 @@
 
             <!-- Action Log Tab -->
             <section v-show="activeTab === 'action_logs'">
-                <div class="mb-6 max-h-80" v-show="entityIdFilter">
-                    <canvas id="actionLogChart"></canvas>
-                </div>
-                <div class="mb-4">
-                    <div class="flex items-center">
-                        <select v-model="entityIdFilter" @change="fetchActionLogs" class="flex-grow px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 dark:bg-gray-700 dark:text-white">
-                            <option value="">All</option>
-                            <option v-for="entityId in entityIds" :key="entityId" :value="entityId">{{ formatActionLogEntityId(entityId) }}</option>
-                        </select>
+                <!-- Picker and chart stay pinned under the header while the table scrolls -->
+                <div class="sticky z-30 -mx-4 px-4 -mt-4 pt-3 pb-3 mb-1 bg-gray-100/95 dark:bg-gray-950/95 backdrop-blur"
+                    style="top: var(--header-height, 0px)">
+                    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm p-2">
+                        <div class="relative h-44 sm:h-60">
+                            <canvas v-show="entityIdFilter" id="actionLogChart"></canvas>
+                            <p v-if="!entityIdFilter" class="absolute inset-0 flex items-center justify-center text-sm text-gray-400">
+                                Pick a device to see its chart
+                            </p>
+                        </div>
                     </div>
+                    <select v-model="entityIdFilter" @change="logPicked = true; fetchActionLogs()"
+                        class="mt-3 w-full px-3 py-2 rounded-xl border-0 bg-white dark:bg-gray-800 dark:text-white shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        <option value="">All</option>
+                        <option v-for="entityId in entityIds" :key="entityId" :value="entityId">{{ formatActionLogEntityId(entityId) }}</option>
+                    </select>
                 </div>
                 <div class="bg-white dark:bg-gray-800 rounded-lg card-shadow border border-gray-200 dark:border-gray-700 overflow-hidden">
                     <div class="overflow-x-auto">
@@ -628,6 +634,7 @@
                     ],
                     sheet: { open: false, area: '', name: '' },
                     autoSheet: { open: false, id: null },
+                    logPicked: false, // the user chose an entry in the Log picker, even "All"
                     lastRefresh: 0,
                     data: {
                         now: '',
@@ -758,6 +765,12 @@
                 },
                 activeTab(newTab) {
                     if (newTab === 'action_logs') {
+                        // Open on a chart: the first sensor's first reading, unless
+                        // something was picked already (or History chose one).
+                        if (!this.logPicked && !this.entityIdFilter) {
+                            const sensor = this.sensors[0];
+                            if (sensor) this.entityIdFilter = sensor.acc.chars[0].name;
+                        }
                         this.fetchActionLogs();
                         this.fetchEntityIds();
                     }
@@ -777,6 +790,12 @@
                         this.refreshData();
                     }
                 });
+                // Things pinned under the header need its height, which changes
+                // with the notch and the shortcut rows.
+                const header = this.$refs.header;
+                new ResizeObserver(() => {
+                    document.documentElement.style.setProperty('--header-height', header.offsetHeight + 'px');
+                }).observe(header);
                 document.addEventListener('keydown', (event) => {
                     if (event.key === 'Escape') { this.closeSheet(); this.closeAutomationSheet(); }
                 });
@@ -879,6 +898,8 @@
                             type: 'line',
                             data: chartData,
                             options: {
+                                maintainAspectRatio: false,
+                                plugins: { legend: { display: false } },
                                 scales: {
                                     y: {
                                         beginAtZero: true
