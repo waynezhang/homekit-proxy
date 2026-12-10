@@ -56,7 +56,11 @@ func (r *AutomationRunner) Start(t time.Time, ctx context.Context) {
 				_, err := utils.Exec(r.Config.Cmd)
 				r.LastRun = time.Now()
 				r.LastError = err
-				r.ActionLog.LogAction(fmt.Sprintf("Automation %d", r.Config.Id), "automation_run", "success")
+				result := "success"
+				if err != nil {
+					result = "failed"
+				}
+				r.ActionLog.LogAction(actionlog.AutomationEntityID(r.Config.Id), "automation_run", result)
 				r.sendNtfyNotification()
 			} else {
 				slog.Info("[Automation] Skipping automtion task", "name", r.Config.Name, "cmd", r.Config.Cmd)

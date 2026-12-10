@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/brutella/hap/characteristic"
@@ -20,8 +21,10 @@ type CharacteristicRunner struct {
 	Icon      string
 	Config    *config.CharacteristicsConfig
 	C         *characteristic.C
-	LastValue any
 	ActionLog *actionlog.ActionLog
+
+	mu        sync.Mutex // guards lastValue: the poller writes it while API requests read it
+	lastValue any
 }
 
 func NewCharacteristicRunner(name string, area string, icon string, config *config.CharacteristicsConfig, c *characteristic.C, actionLog *actionlog.ActionLog) *CharacteristicRunner {
@@ -92,9 +95,12 @@ func (r *CharacteristicRunner) runGetter() {
 
 	val := ch.ParseValueFromCommandLine(output, r.Config.Type)
 	if val != nil {
-		if r.LastValue != val {
+		r.mu.Lock()
+		changed := r.lastValue != val
+		r.lastValue = val
+		r.mu.Unlock()
+		if changed {
 			slog.Info("[Characteristcs] Setting remote value", "name", r.Name, "val", val)
-			r.LastValue = val
 			r.C.SetValueRequest(val, nil)
 		}
 		valStr := ch.ConvertValueToCommandLine(val, r.Config.Type)
@@ -110,10 +116,12 @@ func (r *CharacteristicRunner) RunSetter(param string) error {
 	return err
 }
 
+// GetLastValue returns the value the getter last produced, or nil if it has
+// not produced one yet. It never runs the getter itself: a getter can take
+// minutes (a script installing its tools in a fresh container, a device that
+// does not answer), and the web UI's requests would hang waiting for it.
 func (r *CharacteristicRunner) GetLastValue() any {
-	if r.LastValue == nil {
-		r.runGetter()
-	}
-
-	return r.LastValue
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.lastValue
 }

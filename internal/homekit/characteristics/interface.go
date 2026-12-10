@@ -45,6 +45,9 @@ func ParseValueFromCommandLine(v string, typ string) any {
 }
 
 func ConvertValueToCommandLine(v any, typ string) string {
+	if v == nil {
+		return "" // no value yet
+	}
 	fn := converterMap[typ]
 	if fn == nil {
 		slog.Error("[Converter] No converter found", "type", typ)

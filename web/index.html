@@ -365,7 +365,7 @@
                                                 <div class="flex items-center justify-center space-x-4">
                                                     <button
                                                         @click="updateCharacteristic(typeCharacteristics[0].id, String(Math.max(typeCharacteristics[0].min, parseInt(typeCharacteristics[0].value) - 1)))"
-                                                        :disabled="parseInt(typeCharacteristics[0].value) <= typeCharacteristics[0].min"
+                                                        :disabled="typeCharacteristics[0].value === '' || parseInt(typeCharacteristics[0].value) <= typeCharacteristics[0].min"
                                                         class="w-10 h-10 flex items-center justify-center bg-gray-200 dark:bg-gray-600 hover:bg-gray-300 dark:hover:bg-gray-500 disabled:opacity-50 disabled:cursor-not-allowed rounded-full text-lg font-bold select-none"
                                                         style="touch-action: manipulation; -webkit-user-select: none; -webkit-touch-callout: none;"
                                                     >
@@ -374,7 +374,7 @@
                                                     <span class="text-xs text-gray-500 dark:text-gray-400 min-w-[3rem] text-center">{{ typeCharacteristics[0].min }} - {{ typeCharacteristics[0].max }}</span>
                                                     <button
                                                         @click="updateCharacteristic(typeCharacteristics[0].id, String(Math.min(typeCharacteristics[0].max, parseInt(typeCharacteristics[0].value) + 1)))"
-                                                        :disabled="parseInt(typeCharacteristics[0].value) >= typeCharacteristics[0].max"
+                                                        :disabled="typeCharacteristics[0].value === '' || parseInt(typeCharacteristics[0].value) >= typeCharacteristics[0].max"
                                                         class="w-10 h-10 flex items-center justify-center bg-gray-200 dark:bg-gray-600 hover:bg-gray-300 dark:hover:bg-gray-500 disabled:opacity-50 disabled:cursor-not-allowed rounded-full text-lg font-bold select-none"
                                                         style="touch-action: manipulation; -webkit-user-select: none; -webkit-touch-callout: none;"
                                                     >
@@ -445,7 +445,7 @@
                                                     <div class="flex items-center justify-center space-x-2">
                                                         <button
                                                             @click="updateCharacteristic(characteristic.id, String(Math.max(characteristic.min, parseInt(characteristic.value) - 1)))"
-                                                            :disabled="parseInt(characteristic.value) <= characteristic.min"
+                                                            :disabled="characteristic.value === '' || parseInt(characteristic.value) <= characteristic.min"
                                                             class="w-8 h-8 flex items-center justify-center bg-gray-200 dark:bg-gray-600 hover:bg-gray-300 dark:hover:bg-gray-500 disabled:opacity-50 disabled:cursor-not-allowed rounded-full text-sm font-bold select-none"
                                                             style="touch-action: manipulation; -webkit-user-select: none; -webkit-touch-callout: none;"
                                                         >
@@ -453,7 +453,7 @@
                                                         </button>
                                                         <button
                                                             @click="updateCharacteristic(characteristic.id, String(Math.min(characteristic.max, parseInt(characteristic.value) + 1)))"
-                                                            :disabled="parseInt(characteristic.value) >= characteristic.max"
+                                                            :disabled="characteristic.value === '' || parseInt(characteristic.value) >= characteristic.max"
                                                             class="w-8 h-8 flex items-center justify-center bg-gray-200 dark:bg-gray-600 hover:bg-gray-300 dark:hover:bg-gray-500 disabled:opacity-50 disabled:cursor-not-allowed rounded-full text-sm font-bold select-none"
                                                             style="touch-action: manipulation; -webkit-user-select: none; -webkit-touch-callout: none;"
                                                         >

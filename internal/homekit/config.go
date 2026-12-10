@@ -1,6 +1,7 @@
 package homekit
 
 import (
+	"errors"
 	"log/slog"
 
 	"github.com/brutella/hap/accessory"
@@ -75,6 +76,16 @@ func automationRunnersFromConfig(cs []*config.AutomationConfig, ntfyConfig *conf
 	for _, a := range cs {
 		r := runner.AutomationRunner{Config: a, ActionLog: actionLog, NtfyTopic: ntfyConfig.Topic}
 		r.Config.Enabled = a.Enabled
+		// The last run is otherwise kept only in memory, so after a restart a
+		// daily automation would show "Never" until it next ran.
+		if at, ok, found, err := actionLog.LastAutomationRun(a.Id); err != nil {
+			slog.Error("[Automation] Failed to read last run", "id", a.Id, "err", err)
+		} else if found {
+			r.LastRun = at
+			if !ok {
+				r.LastError = errors.New("the last run failed")
+			}
+		}
 		runners = append(runners, &r)
 	}
 

@@ -2,6 +2,7 @@ package actionlog
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -147,6 +148,31 @@ func (al *ActionLog) GetRecentLogs(limit int) ([]LogEntry, error) {
 	}
 
 	return logs, nil
+}
+
+// AutomationEntityID is the entity an automation's runs are logged under.
+func AutomationEntityID(id int) string {
+	return fmt.Sprintf("Automation %d", id)
+}
+
+// LastAutomationRun returns when the automation last ran and whether that run
+// succeeded, so the last run survives a restart. found is false if it never ran.
+func (al *ActionLog) LastAutomationRun(id int) (at time.Time, success, found bool, err error) {
+	var value string
+	err = al.db.QueryRow(`
+	SELECT new_value, timestamp
+	FROM action_logs
+	WHERE entity_id = ? AND characteristic_type = 'automation_run'
+	ORDER BY timestamp DESC
+	LIMIT 1
+	`, AutomationEntityID(id)).Scan(&value, &at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, false, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, false, fmt.Errorf("failed to query last run: %w", err)
+	}
+	return at, value == "success", true, nil
 }
 
 func (al *ActionLog) GetLogsByEntity(entityID string, limit int) ([]LogEntry, error) {
