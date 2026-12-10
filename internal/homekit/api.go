@@ -96,11 +96,16 @@ func handleUpdate(m *HMManager) {
 					res.Write([]byte(`{"error": "invalid value"}`))
 					return
 				}
-				r.RunSetter(characteristics.ConvertValueToCommandLine(v, r.Config.Type))
-				break
+				if err := r.SetFromAPI(v); err != nil {
+					slog.Error("[API] Setter failed", "id", r.Id, "err", err)
+					writeJSONError(res, http.StatusBadGateway, "the device command failed")
+					return
+				}
+				res.Write([]byte("{\"result\": \"OK\"}"))
+				return
 			}
 		}
-		res.Write([]byte("{\"result\": \"OK\"}"))
+		writeJSONError(res, http.StatusNotFound, "characteristic not found")
 	})))
 
 	m.server.ServeMux().HandleFunc("/s/a/{id}", allowMethod(http.MethodPost, m.authManager.RequireAuthForAPI(func(res http.ResponseWriter, req *http.Request) {

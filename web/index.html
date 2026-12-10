@@ -2,17 +2,23 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>HomeKit Proxy</title>
-    <meta name="theme-color" content="#f9fafb" id="theme-color">
+    <meta name="theme-color" content="#f3f4f6" id="theme-color">
     <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/icons/icon-180.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="HomeKit">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     
     <script>
         // Update theme color based on system theme
         function updateThemeColor() {
             const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
             const themeColorMeta = document.getElementById('theme-color');
-            themeColorMeta.setAttribute('content', isDark ? '#111827' : '#f9fafb');
+            themeColorMeta.setAttribute('content', isDark ? '#030712' : '#f3f4f6');
         }
         
         // Initial update
@@ -117,542 +123,293 @@
             background: #6b7280;
         }
         
+        /* Icons are inline SVGs without a size of their own. */
+        .icon svg { width: 100%; height: 100%; }
+        .no-scrollbar { scrollbar-width: none; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .pt-safe { padding-top: env(safe-area-inset-top); }
+        .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+        .pb-tabbar { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
+        .tile { -webkit-tap-highlight-color: transparent; transition: transform .12s ease, background-color .2s ease; }
+        .tile:active { transform: scale(.97); }
+        .sheet-enter-active, .sheet-leave-active { transition: opacity .2s ease; }
+        .sheet-enter-active .sheet-panel, .sheet-leave-active .sheet-panel { transition: transform .25s ease; }
+        .sheet-enter-from, .sheet-leave-to { opacity: 0; }
+        .sheet-enter-from .sheet-panel, .sheet-leave-to .sheet-panel { transform: translateY(100%); }
+
         /* Prevent double-tap zoom */
         * {
             touch-action: manipulation;
         }
     </style>
 </head>
-<body class="bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-300">
-    <div id="app" class="safe-area min-h-screen">
+<body class="bg-gray-100 text-gray-900 dark:bg-gray-950 dark:text-gray-300 antialiased">
+    <div id="app" class="min-h-screen">
         <!-- Header -->
-        <header class="glass sticky top-0 z-50 border-b border-gray-200 dark:border-gray-700">
-            <div class="max-w-7xl mx-auto px-4 py-4">
-                <div class="flex items-center justify-between">
-                    <div>
-                        <h1 class="text-xl font-semibold text-gray-900 dark:text-gray-50">{{ data.name || 'HomeKit Proxy' }}</h1>
-                        <p class="text-sm text-gray-500 dark:text-gray-400">{{ formatDate(data.now) }}</p>
+        <header class="glass pt-safe sticky top-0 z-40 border-b border-gray-200/70 dark:border-gray-800">
+            <div class="max-w-5xl mx-auto px-4 pt-3 pb-2">
+                <div class="flex items-end justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="text-xs font-medium text-gray-500 dark:text-gray-400 truncate">
+                            {{ data.name || 'HomeKit Proxy' }}<span v-if="data.now"> · {{ formatDate(data.now) }}</span>
+                        </p>
+                        <h1 class="text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-50">{{ tabTitle }}</h1>
                     </div>
-                    <div class="flex items-center space-x-2">
-                        <button 
-                            @click="refreshData"
-                            :disabled="loading"
-                            class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-white bg-amber-600 hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-amber-500 disabled:opacity-50"
-                        >
-                            <svg class="w-4 h-4 mr-1" :class="{ 'animate-spin': loading }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <div class="flex items-center gap-1 pb-1">
+                        <button @click="refreshData" :disabled="loading" aria-label="Refresh"
+                            class="w-9 h-9 flex items-center justify-center rounded-full text-amber-600 dark:text-amber-400 hover:bg-gray-200/70 dark:hover:bg-gray-800 disabled:opacity-50">
+                            <svg class="w-5 h-5" :class="{ 'animate-spin': loading }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
                             </svg>
-                            Refresh
                         </button>
-                        <button 
-                            v-if="authStatus.enabled"
-                            @click="logout"
-                            class="inline-flex items-center px-3 py-2 border border-gray-300 dark:border-gray-600 text-sm leading-4 font-medium rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-amber-500"
-                        >
-                            <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <button v-show="activeTab === 'automations'" @click="openAutomationEditor()" aria-label="Add automation"
+                            class="w-9 h-9 flex items-center justify-center rounded-full text-amber-600 dark:text-amber-400 hover:bg-gray-200/70 dark:hover:bg-gray-800">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 5v14M5 12h14"></path></svg>
+                        </button>
+                        <button v-if="authStatus.enabled" @click="logout" aria-label="Log out"
+                            class="w-9 h-9 flex items-center justify-center rounded-full text-gray-500 dark:text-gray-400 hover:bg-gray-200/70 dark:hover:bg-gray-800">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path>
                             </svg>
-                            Logout
                         </button>
                     </div>
+                </div>
+
+                <!-- Group shortcuts -->
+                <div v-show="activeTab === 'automations' && Object.keys(groupedAutomations).length > 1" class="no-scrollbar -mx-4 px-4 mt-2 flex gap-2 overflow-x-auto">
+                    <button v-for="group in Object.keys(groupedAutomations)" :key="group" @click="scrollToId(groupAnchor(group))"
+                        class="shrink-0 px-3 py-1 rounded-full text-sm font-medium bg-white text-gray-700 shadow-sm dark:bg-gray-800 dark:text-gray-200">
+                        {{ group }}
+                    </button>
+                </div>
+
+                <!-- Area shortcuts -->
+                <div v-show="activeTab === 'characteristics' && areaNames.length > 1" class="no-scrollbar -mx-4 px-4 mt-2 flex gap-2 overflow-x-auto">
+                    <button v-for="area in areaNames" :key="area" @click="scrollToArea(area)"
+                        class="shrink-0 px-3 py-1 rounded-full text-sm font-medium bg-white text-gray-700 shadow-sm dark:bg-gray-800 dark:text-gray-200">
+                        {{ area }}
+                    </button>
                 </div>
             </div>
         </header>
 
         <!-- Alerts -->
-        <div v-if="alert.message" class="fixed top-20 left-1/2 transform -translate-x-1/2 z-50 w-full max-w-md sm:max-w-2xl px-4">
-            <div 
-                :class="alert.type === 'error' ? 'bg-red-50 border-red-200 text-red-800 dark:bg-red-900/50 dark:border-red-800/50 dark:text-red-400' : 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-900/50 dark:border-amber-800/50 dark:text-amber-400'"
-                class="border rounded-lg p-4 flex items-start shadow-lg"
-            >
-                <svg 
-                    :class="alert.type === 'error' ? 'text-red-400' : 'text-amber-400'"
-                    class="w-5 h-5 mr-3 mt-0.5 flex-shrink-0" 
-                    fill="currentColor" 
-                    viewBox="0 0 20 20"
-                >
-                    <path v-if="alert.type === 'error'" fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
-                    <path v-else fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd" />
-                </svg>
-                <div class="flex-1">
-                    <p class="font-medium">{{ alert.message }}</p>
+        <transition name="sheet">
+            <div v-if="alert.message" class="fixed inset-x-0 z-50 px-4 flex justify-center pointer-events-none"
+                style="bottom: calc(5.5rem + env(safe-area-inset-bottom))">
+                <div :class="alert.type === 'error' ? 'bg-red-600 text-white' : 'bg-gray-900/90 text-white dark:bg-gray-100/95 dark:text-gray-900'"
+                    class="pointer-events-auto max-w-md w-full rounded-2xl px-4 py-3 shadow-lg flex items-start gap-3 backdrop-blur">
+                    <p class="flex-1 text-sm font-medium">{{ alert.message }}</p>
+                    <button @click="alert.message = ''" aria-label="Dismiss" class="opacity-70 hover:opacity-100">
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
                 </div>
-                <button @click="alert.message = ''" class="ml-3 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
-                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                        <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
-                    </svg>
-                </button>
             </div>
-        </div>
+        </transition>
 
         <!-- Main Content -->
-        <main class="max-w-7xl mx-auto px-4 py-6">
-            <!-- Tab Navigation -->
-            <div class="border-b border-gray-200 dark:border-gray-700 mb-6">
-                <nav class="-mb-px flex flex-col space-y-2 md:flex-row md:space-x-8">
-                    <button
-                        @click="activeTab = 'characteristics'"
-                        :class="activeTab === 'characteristics' ? 'border-amber-500 text-amber-600 dark:text-amber-400' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-50 hover:border-gray-300 dark:hover:border-gray-600'"
-                        class="py-2 px-1 border-b-2 font-medium text-sm flex items-center justify-center md:w-auto md:justify-start"
-                    >
-                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                        </svg>
-                        Characteristics
-                        <span class="ml-2 bg-gray-100 text-gray-900 dark:bg-gray-700 dark:text-gray-50 rounded-full px-2 py-1 text-xs font-medium">
-                            {{ data.characteristics.length }}
-                        </span>
-                    </button>
-                    <button
-                        @click="activeTab = 'automations'"
-                        :class="activeTab === 'automations' ? 'border-amber-500 text-amber-600 dark:text-amber-400' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-50 hover:border-gray-300 dark:hover:border-gray-600'"
-                        class="py-2 px-1 border-b-2 font-medium text-sm flex items-center justify-center md:w-auto md:justify-start"
-                    >
-                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                        </svg>
-                        Automations
-                        <span class="ml-2 bg-gray-100 text-gray-900 dark:bg-gray-700 dark:text-gray-50 rounded-full px-2 py-1 text-xs font-medium">
-                            {{ data.automations.length }}
-                        </span>
-                    </button>
-                    <button
-                        @click="activeTab = 'action_logs'"
-                        :class="activeTab === 'action_logs' ? 'border-amber-500 text-amber-600 dark:text-amber-400' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-50 hover:border-gray-300 dark:hover:border-gray-600'"
-                        class="py-2 px-1 border-b-2 font-medium text-sm flex items-center justify-center md:w-auto md:justify-start"
-                    >
-                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path>
-                        </svg>
-                        Action Log
-                    </button>
-                </nav>
-            </div>
-
-            <!-- Characteristics Tab -->
-            <section v-show="activeTab === 'characteristics'">
-                <h2 class="text-lg font-semibold text-gray-900 dark:text-gray-50 mb-6 flex items-center">
-                    <svg class="w-5 h-5 mr-2 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                    </svg>
-                    Areas
-                </h2>
-                
-                <!-- Area Index/Shortcuts -->
-                <div class="mb-6 bg-white dark:bg-gray-800 rounded-lg card-shadow border border-gray-200 dark:border-gray-700 p-4">
-                    <h3 class="text-sm font-medium text-gray-900 dark:text-gray-50 mb-3 flex items-center">
-                        <svg class="w-4 h-4 mr-2 text-gray-600 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                        </svg>
-                        Quick Jump to Areas
-                    </h3>
-                    <div class="flex flex-wrap gap-2">
-                        <a 
-                            v-for="(accessories, areaName) in groupedCharacteristics" 
-                            :key="areaName"
-                            :href="'#area-' + areaName.toLowerCase().replace(/\s+/g, '-')"
-                            class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/70 transition-colors"
-                        >
-                            <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                            </svg>
-                            {{ areaName }}
-                            <span class="ml-1 text-xs text-amber-600 dark:text-amber-400">({{ Object.keys(accessories).length }})</span>
-                        </a>
-                    </div>
-                </div>
-                
-                <!-- Group characteristics by area -->
-                <div class="space-y-8">
-                    <div 
-                        v-for="(accessories, areaName) in groupedCharacteristics" 
-                        :key="areaName"
-                        :id="'area-' + areaName.toLowerCase().replace(/\s+/g, '-')"
-                        class="bg-white dark:bg-gray-800 rounded-lg card-shadow border border-gray-200 dark:border-gray-700 overflow-hidden"
-                    >
-                        <!-- Area Header -->
-                        <div class="bg-gray-50 dark:bg-gray-800/50 px-6 py-4 border-b border-gray-200 dark:border-gray-700">
-                            <h3 class="text-lg font-medium text-gray-900 dark:text-gray-50 flex items-center">
-                                <svg class="w-5 h-5 mr-2 text-gray-600 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                                </svg>
-                                {{ areaName }}
-                                <span class="ml-2 text-sm font-normal text-gray-500 dark:text-gray-400">
-                                    ({{ Object.keys(accessories).length }} accessor{{ Object.keys(accessories).length !== 1 ? 'ies' : 'y' }})
-                                </span>
-                            </h3>
-                        </div>
-                        
-                        <!-- Accessories within Area - Grid Layout -->
-                        <div class="p-6">
-                            <div class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-                                <div 
-                                    v-for="(characteristics, accessoryName) in accessories" 
-                                    :key="accessoryName"
-                                    class="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-4 border border-gray-200 dark:border-gray-600"
-                                >
-                                    <!-- Accessory Header -->
-                                    <div class="mb-3">
-                                        <h4 class="text-sm font-semibold text-gray-800 dark:text-gray-100 flex items-center">
-                                            <span v-html="getAccessoryIcon(characteristics[0].icon)" class="w-4 h-4 mr-2 text-amber-500 dark:text-amber-400"></span>
-                                            {{ accessoryName }}
-                                            <span class="ml-2 text-xs font-normal text-gray-500 dark:text-gray-400">
-                                                ({{ characteristics.length }})
-                                            </span>
-                                        </h4>
-                                    </div>
-                                    
-                                    <!-- Characteristics within Accessory -->
-                                    <div class="space-y-3">
-                                        <div 
-                                            v-for="(typeCharacteristics, characteristicType) in groupCharacteristicsByType(characteristics)" 
-                                            :key="characteristicType"
-                                            class="bg-white dark:bg-gray-800 rounded-lg p-3 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-                                        >
-                                        <!-- Characteristic Header -->
-                                        <div class="flex items-center justify-between mb-2">
-                                            <h5 class="text-sm font-medium text-gray-800 dark:text-gray-100 truncate">{{ characteristicType }}</h5>
-                                            <div class="flex items-center">
-                                                <button v-if="typeCharacteristics.length === 1" @click="showCharacteristicLog(typeCharacteristics[0])" class="text-xs text-gray-400 hover:text-amber-500 dark:hover:text-amber-400">
-                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path></svg>
-                                                </button>
-                                                <span v-if="typeCharacteristics.length > 1" class="ml-2 text-xs text-gray-500 bg-gray-200 dark:bg-gray-600 dark:text-gray-300 px-2 py-1 rounded-full">
-                                                    {{ typeCharacteristics.length }}
-                                                </span>
-                                            </div>
-                                        </div>
-                                
-                                        <!-- Single characteristic (most common case) -->
-                                        <div v-if="typeCharacteristics.length === 1">
-                                            <!-- Read-only characteristics -->
-                                            <div v-if="isReadOnly(characteristicType)" class="text-center py-2">
-                                                <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 border border-gray-300 dark:border-gray-600">
-                                                    {{ typeCharacteristics[0].value }}
-                                                    <span v-if="getUnit(characteristicType)" class="ml-1 text-xs text-gray-500 dark:text-gray-400">
-                                                        {{ getUnit(characteristicType) }}
-                                                    </span>
-                                                </span>
-                                            </div>
-                                            
-                                            <!-- Boolean controls -->
-                                            <div v-else-if="isBooleanType(characteristicType)" class="flex space-x-1">
-                                                <button
-                                                    v-for="option in getBooleanOptions(characteristicType)"
-                                                    :key="option.value"
-                                                    @click="updateCharacteristic(typeCharacteristics[0].id, option.value)"
-                                                    :class="typeCharacteristics[0].value === option.value ? 
-                                                        'bg-amber-600 text-white shadow-sm' : 'bg-white dark:bg-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-500 border border-gray-300 dark:border-gray-500'"
-                                                    class="flex-1 py-2 px-3 text-xs font-medium rounded transition-all duration-200"
-                                                >
-                                                    {{ option.label }}
-                                                </button>
-                                            </div>
-                                            
-                                            <!-- Range controls -->
-                                            <div v-else-if="isRangeType(characteristicType)" class="space-y-2">
-                                                <div class="text-center">
-                                                    <span class="inline-flex items-center px-2 py-1 rounded-full text-sm font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-400">
-                                                        {{ Math.round(typeCharacteristics[0].value) }}
-                                                        <span v-if="getUnit(characteristicType)" class="ml-1 text-xs">
-                                                            {{ getUnit(characteristicType) }}
-                                                        </span>
-                                                    </span>
-                                                </div>
-                                                <div class="flex items-center justify-center space-x-4">
-                                                    <button
-                                                        @click="updateCharacteristic(typeCharacteristics[0].id, String(Math.max(typeCharacteristics[0].min, parseInt(typeCharacteristics[0].value) - 1)))"
-                                                        :disabled="typeCharacteristics[0].value === '' || parseInt(typeCharacteristics[0].value) <= typeCharacteristics[0].min"
-                                                        class="w-10 h-10 flex items-center justify-center bg-gray-200 dark:bg-gray-600 hover:bg-gray-300 dark:hover:bg-gray-500 disabled:opacity-50 disabled:cursor-not-allowed rounded-full text-lg font-bold select-none"
-                                                        style="touch-action: manipulation; -webkit-user-select: none; -webkit-touch-callout: none;"
-                                                    >
-                                                        -
-                                                    </button>
-                                                    <span class="text-xs text-gray-500 dark:text-gray-400 min-w-[3rem] text-center">{{ typeCharacteristics[0].min }} - {{ typeCharacteristics[0].max }}</span>
-                                                    <button
-                                                        @click="updateCharacteristic(typeCharacteristics[0].id, String(Math.min(typeCharacteristics[0].max, parseInt(typeCharacteristics[0].value) + 1)))"
-                                                        :disabled="typeCharacteristics[0].value === '' || parseInt(typeCharacteristics[0].value) >= typeCharacteristics[0].max"
-                                                        class="w-10 h-10 flex items-center justify-center bg-gray-200 dark:bg-gray-600 hover:bg-gray-300 dark:hover:bg-gray-500 disabled:opacity-50 disabled:cursor-not-allowed rounded-full text-lg font-bold select-none"
-                                                        style="touch-action: manipulation; -webkit-user-select: none; -webkit-touch-callout: none;"
-                                                    >
-                                                        +
-                                                    </button>
-                                                </div>
-                                            </div>
-                                            
-                                            <!-- Dropdown controls -->
-                                            <div v-else>
-                                                <select
-                                                    :value="typeCharacteristics[0].value"
-                                                    @change="updateCharacteristic(typeCharacteristics[0].id, $event.target.value)"
-                                                    class="w-full px-3 py-2 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
-                                                >
-                                                    <option 
-                                                        v-for="option in getDropdownOptions(characteristicType)" 
-                                                        :key="option"
-                                                        :value="option"
-                                                    >
-                                                        {{ formatOptionLabel(option) }}
-                                                    </option>
-                                                </select>
-                                            </div>
-                                        </div>
-                                        
-                                        <!-- Multiple characteristics of same type (rare case) -->
-                                        <div v-else class="space-y-2">
-                                            <div 
-                                                v-for="characteristic in typeCharacteristics" 
-                                                :key="characteristic.id"
-                                                class="bg-white dark:bg-gray-900/50 rounded p-2 border border-gray-200 dark:border-gray-600"
-                                            >
-                                                <div class="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 mb-1">
-                                                    <span>#{{ characteristic.id }}</span>
-                                                    <button @click="showCharacteristicLog(characteristic)" class="text-xs text-gray-400 hover:text-amber-500 dark:hover:text-amber-400">
-                                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path></svg>
-                                                    </button>
-                                                </div>
-                                                
-                                                <!-- Read-only characteristics -->
-                                                <div v-if="isReadOnly(characteristicType)" class="text-center">
-                                                    <span class="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100">
-                                                        {{ characteristic.value }}
-                                                        <span v-if="getUnit(characteristicType)" class="ml-1">
-                                                            {{ getUnit(characteristicType) }}
-                                                        </span>
-                                                    </span>
-                                                </div>
-                                                
-                                                <!-- Boolean controls -->
-                                                <div v-else-if="isBooleanType(characteristicType)" class="flex space-x-1">
-                                                    <button
-                                                        v-for="option in getBooleanOptions(characteristicType)"
-                                                        :key="option.value"
-                                                        @click="updateCharacteristic(characteristic.id, option.value)"
-                                                        :class="characteristic.value === option.value ? 
-                                                            'bg-amber-600 text-white' : 'bg-gray-100 dark:bg-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-500'"
-                                                        class="flex-1 py-1 px-2 text-xs font-medium rounded transition-colors"
-                                                    >
-                                                        {{ option.label }}
-                                                    </button>
-                                                </div>
-                                                
-                                                <!-- Range controls -->
-                                                <div v-else-if="isRangeType(characteristicType)" class="space-y-1">
-                                                    <div class="text-center text-xs font-medium">{{ Math.round(characteristic.value) }}</div>
-                                                    <div class="flex items-center justify-center space-x-2">
-                                                        <button
-                                                            @click="updateCharacteristic(characteristic.id, String(Math.max(characteristic.min, parseInt(characteristic.value) - 1)))"
-                                                            :disabled="characteristic.value === '' || parseInt(characteristic.value) <= characteristic.min"
-                                                            class="w-8 h-8 flex items-center justify-center bg-gray-200 dark:bg-gray-600 hover:bg-gray-300 dark:hover:bg-gray-500 disabled:opacity-50 disabled:cursor-not-allowed rounded-full text-sm font-bold select-none"
-                                                            style="touch-action: manipulation; -webkit-user-select: none; -webkit-touch-callout: none;"
-                                                        >
-                                                            -
-                                                        </button>
-                                                        <button
-                                                            @click="updateCharacteristic(characteristic.id, String(Math.min(characteristic.max, parseInt(characteristic.value) + 1)))"
-                                                            :disabled="characteristic.value === '' || parseInt(characteristic.value) >= characteristic.max"
-                                                            class="w-8 h-8 flex items-center justify-center bg-gray-200 dark:bg-gray-600 hover:bg-gray-300 dark:hover:bg-gray-500 disabled:opacity-50 disabled:cursor-not-allowed rounded-full text-sm font-bold select-none"
-                                                            style="touch-action: manipulation; -webkit-user-select: none; -webkit-touch-callout: none;"
-                                                        >
-                                                            +
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                                
-                                                <!-- Dropdown controls -->
-                                                <div v-else>
-                                                    <select
-                                                        :value="characteristic.value"
-                                                        @change="updateCharacteristic(characteristic.id, $event.target.value)"
-                                                        class="w-full px-2 py-1 bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
-                                                    >
-                                                        <option 
-                                                            v-for="option in getDropdownOptions(characteristicType)" 
-                                                            :key="option"
-                                                            :value="option"
-                                                        >
-                                                            {{ formatOptionLabel(option) }}
-                                                        </option>
-                                                    </select>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
+        <main class="max-w-5xl mx-auto px-4 pt-4 pb-tabbar">
+            <!-- Devices Tab -->
+            <section v-show="activeTab === 'characteristics'" class="space-y-6">
+                <!-- Sensors: every reading at a glance, always first -->
+                <div v-if="sensors.length">
+                    <h2 class="text-base font-semibold text-gray-900 dark:text-gray-100 mb-2 px-1">Sensors</h2>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                        <div v-for="sensor in sensors" :key="sensor.area + '/' + sensor.acc.name"
+                            @click="onTileClick(sensor.area, sensor.acc)" role="button"
+                            class="tile rounded-2xl p-3 bg-white dark:bg-gray-800 shadow-sm cursor-pointer select-none">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span class="icon w-4 h-4 shrink-0 text-sky-500 dark:text-sky-300" v-html="getAccessoryIcon(sensor.acc.icon)"></span>
+                                <p class="text-sm font-semibold text-gray-900 dark:text-gray-50 truncate">{{ sensor.acc.name }}</p>
+                                <p v-if="sensor.area !== sensor.acc.name" class="text-xs text-gray-400 truncate">{{ sensor.area }}</p>
+                            </div>
+                            <div class="mt-2 space-y-0.5">
+                                <div v-for="c in sensor.acc.chars" :key="c.id" class="flex items-baseline justify-between gap-2">
+                                    <span class="text-xs text-gray-500 dark:text-gray-400">{{ typeLabel(c.type) }}</span>
+                                    <span :class="c === sensor.acc.chars[0] ? 'text-2xl font-semibold' : 'text-base font-medium'"
+                                        class="tabular-nums text-gray-900 dark:text-gray-50">{{ formatValue(c) }}</span>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
+
+                <div v-for="area in areaNames" :key="area" :id="areaAnchor(area)" class="scroll-mt-32">
+                    <h2 class="text-base font-semibold text-gray-900 dark:text-gray-100 mb-2 px-1">{{ area }}</h2>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                        <div v-for="acc in roomAccessories(area)" :key="acc.name"
+                            @click="onTileClick(area, acc)"
+                            role="button"
+                            :class="tileActive(acc)
+                                ? 'bg-white dark:bg-gray-800 shadow-sm'
+                                : 'bg-white/60 dark:bg-gray-900 ring-1 ring-black/5 dark:ring-white/5'"
+                            class="tile relative rounded-2xl p-3 min-h-[7rem] flex flex-col justify-between cursor-pointer select-none">
+                            <div class="flex items-start justify-between">
+                                <span :class="iconClass(acc)" class="w-10 h-10 rounded-full flex items-center justify-center">
+                                    <span class="icon w-5 h-5" v-html="getAccessoryIcon(acc.icon)"></span>
+                                </span>
+                                <!-- Power button on tiles that open the detail sheet -->
+                                <button v-if="acc.power && !isSimpleSwitch(acc)"
+                                    @click.stop="togglePower(acc.power)"
+                                    :aria-label="isOn(acc.power) ? 'Turn off' : 'Turn on'"
+                                    :class="isOn(acc.power) ? 'bg-amber-500 text-white' : 'bg-gray-200 text-gray-500 dark:bg-gray-700 dark:text-gray-400'"
+                                    class="w-8 h-8 rounded-full flex items-center justify-center">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" d="M12 3v8M6.3 7.2a8 8 0 1011.4 0"></path>
+                                    </svg>
+                                </button>
+                            </div>
+                            <div class="mt-3 min-w-0">
+                                <p class="text-sm font-semibold leading-tight text-gray-900 dark:text-gray-50 truncate">{{ acc.name }}</p>
+                                <p class="text-sm leading-tight text-gray-500 dark:text-gray-400 truncate">{{ tileStatus(acc) }}</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <p v-if="!loading && areaNames.length === 0" class="text-center text-sm text-gray-500 py-12">No devices.</p>
             </section>
 
             <!-- Automations Tab -->
-            <section v-show="activeTab === 'automations'">
-                <div class="mb-6 flex items-center justify-between">
-                    <h2 class="text-lg font-semibold text-gray-900 dark:text-gray-50 flex items-center">
-                        <svg class="w-5 h-5 mr-2 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                        </svg>
-                        Automations
-                    </h2>
-                    <button
-                        @click="openAutomationEditor()"
-                        class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-white bg-amber-600 hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-amber-500"
-                    >
-                        <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
-                        </svg>
-                        Add Automation
-                    </button>
-                </div>
-                
-                <!-- Group Index/Shortcuts -->
-                <div class="mb-6 bg-white dark:bg-gray-800 rounded-lg card-shadow border border-gray-200 dark:border-gray-700 p-4">
-                    <h3 class="text-sm font-medium text-gray-900 dark:text-gray-50 mb-3 flex items-center">
-                        <svg class="w-4 h-4 mr-2 text-gray-600 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                        </svg>
-                        Quick Jump to Groups
-                    </h3>
-                    <div class="flex flex-wrap gap-2">
-                        <a 
-                            v-for="(automations, groupName) in groupedAutomations" 
-                            :key="groupName"
-                            :href="'#group-' + groupName.toLowerCase().replace(/\s+/g, '-')"
-                            class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300 hover:bg-green-200 dark:hover:bg-green-900/70 transition-colors"
-                        >
-                            <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                            </svg>
-                            {{ groupName }}
-                            <span class="ml-1 text-xs text-green-600 dark:text-green-400">({{ automations.length }})</span>
-                        </a>
+            <section v-show="activeTab === 'automations'" class="space-y-6">
+                <div v-for="(automations, groupName) in groupedAutomations" :key="groupName" :id="groupAnchor(groupName)" class="scroll-mt-32">
+                    <div class="flex items-baseline justify-between mb-2 px-1">
+                        <h2 class="text-base font-semibold text-gray-900 dark:text-gray-100">
+                            {{ groupName }} <span class="text-sm font-normal text-gray-400">{{ automations.length }}</span>
+                        </h2>
+                        <button @click="toggleGroupAutomations(groupName)" :disabled="loading"
+                            class="text-sm font-medium text-amber-600 dark:text-amber-400 disabled:opacity-50">
+                            {{ getGroupToggleState(groupName).allEnabled ? 'All off' : 'All on' }}
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                        <div v-for="automation in automations" :key="automation.id"
+                            @click="openAutomationSheet(automation)" role="button"
+                            :class="automation.enabled
+                                ? 'bg-white dark:bg-gray-800 shadow-sm'
+                                : 'bg-white/60 dark:bg-gray-900 ring-1 ring-black/5 dark:ring-white/5'"
+                            class="tile relative rounded-2xl p-3 min-h-[7rem] flex flex-col justify-between cursor-pointer select-none">
+                            <div class="flex items-start justify-between">
+                                <span :class="automation.enabled
+                                        ? 'bg-amber-100 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300'
+                                        : 'bg-gray-200 text-gray-500 dark:bg-gray-800 dark:text-gray-400'"
+                                    class="relative w-10 h-10 rounded-full flex items-center justify-center">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                    </svg>
+                                    <span v-if="automation.last_error" title="Last run failed"
+                                        class="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-red-500 ring-2 ring-white dark:ring-gray-800"></span>
+                                </span>
+                                <button role="switch" :aria-checked="automation.enabled"
+                                    :aria-label="automation.enabled ? 'Disable' : 'Enable'"
+                                    @click.stop="updateAutomation(automation.id, !automation.enabled)"
+                                    :class="automation.enabled ? 'bg-amber-500' : 'bg-gray-300 dark:bg-gray-600'"
+                                    class="relative inline-flex h-6 w-10 shrink-0 rounded-full transition-colors">
+                                    <span :class="automation.enabled ? 'translate-x-4' : 'translate-x-0'"
+                                        class="inline-block h-5 w-5 m-0.5 rounded-full bg-white shadow transition-transform"></span>
+                                </button>
+                            </div>
+                            <div class="mt-3 min-w-0">
+                                <p class="text-sm font-semibold leading-tight text-gray-900 dark:text-gray-50 truncate">{{ automation.name }}</p>
+                                <p class="text-sm leading-tight text-gray-500 dark:text-gray-400 truncate">{{ automationStatus(automation) }}</p>
+                            </div>
+                        </div>
                     </div>
                 </div>
-                
-                <!-- Group automations by group -->
-                <div class="space-y-8">
-                    <div 
-                        v-for="(automations, groupName) in groupedAutomations" 
-                        :key="groupName"
-                        :id="'group-' + groupName.toLowerCase().replace(/\s+/g, '-')"
-                        class="bg-white dark:bg-gray-800 rounded-lg card-shadow border border-gray-200 dark:border-gray-700 overflow-hidden"
-                    >
-                        <!-- Group Header -->
-                        <div class="bg-gray-50 dark:bg-gray-800/50 px-6 py-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
-                            <h3 class="text-lg font-medium text-gray-900 dark:text-gray-50 flex items-center">
-                                <svg class="w-5 h-5 mr-2 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                                </svg>
-                                {{ groupName }}
-                                <span class="ml-2 text-sm font-normal text-gray-500 dark:text-gray-400">
-                                    ({{ automations.length }} automation{{ automations.length !== 1 ? 's' : '' }})
-                                </span>
-                            </h3>
-                            <button
-                                @click="toggleGroupAutomations(groupName)"
-                                :disabled="loading"
-                                :class="getGroupToggleState(groupName).allEnabled ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'"
-                                class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-white focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-amber-500 disabled:opacity-50"
-                            >
-                                {{ getGroupToggleState(groupName).allEnabled ? 'Disable All' : 'Enable All' }}
-                            </button>
-                        </div>
-                        
-                        <!-- Automations within Group -->
-                        <div class="p-6">
-                            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                                <div 
-                                    v-for="automation in automations" 
-                                    :key="automation.id"
-                                    class="bg-gray-50 dark:bg-gray-700/50 rounded-lg card-shadow card-shadow-hover p-4 border border-gray-200 dark:border-gray-600"
-                                >
-                        <div class="flex items-start justify-between mb-4">
-                            <div class="flex-1 min-w-0">
-                                <h3 class="text-sm font-medium text-gray-900 dark:text-gray-50 truncate">{{ automation.name }}</h3>
-                                <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">#{{ automation.id }}</p>
+                <p v-if="!loading && data.automations.length === 0" class="text-center text-sm text-gray-500 py-12">No automations. Tap + to add one.</p>
+            </section>
+
+            <!-- Automation sheet -->
+            <transition name="sheet">
+                <div v-if="autoSheet.open && sheetAutomation" @click.self="closeAutomationSheet"
+                    class="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center">
+                    <div class="sheet-panel w-full sm:max-w-md bg-gray-100 dark:bg-gray-900 rounded-t-3xl sm:rounded-3xl max-h-[85vh] overflow-y-auto pb-safe">
+                        <div class="sticky top-0 bg-gray-100/95 dark:bg-gray-900/95 backdrop-blur px-5 pt-3 pb-3">
+                            <div class="mx-auto mb-3 h-1.5 w-10 rounded-full bg-gray-300 dark:bg-gray-700 sm:hidden"></div>
+                            <div class="flex items-center gap-3">
+                                <div class="min-w-0 flex-1">
+                                    <h3 class="text-lg font-semibold text-gray-900 dark:text-gray-50 truncate">{{ sheetAutomation.name }}</h3>
+                                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ sheetAutomation.group || 'No Group' }} · #{{ sheetAutomation.id }}</p>
+                                </div>
+                                <button @click="closeAutomationSheet" aria-label="Close"
+                                    class="w-8 h-8 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-500 flex items-center justify-center">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"></path></svg>
+                                </button>
                             </div>
-                            <div class="ml-4 flex items-center">
-                                <button
-                                    @click="openAutomationEditor(automation)"
-                                    title="Edit"
-                                    class="mr-2 inline-flex items-center px-2 py-1 border border-gray-300 dark:border-gray-600 text-xs leading-4 font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-amber-500"
-                                >
+                        </div>
+
+                        <div class="px-4 pb-5 space-y-4">
+                            <div class="bg-white dark:bg-gray-800 rounded-2xl divide-y divide-gray-100 dark:divide-gray-700/60">
+                                <div class="flex items-center justify-between gap-3 px-4 py-3">
+                                    <span class="text-sm font-medium text-gray-900 dark:text-gray-100">Enabled</span>
+                                    <button role="switch" :aria-checked="sheetAutomation.enabled"
+                                        @click="updateAutomation(sheetAutomation.id, !sheetAutomation.enabled)"
+                                        :class="sheetAutomation.enabled ? 'bg-amber-500' : 'bg-gray-300 dark:bg-gray-600'"
+                                        class="relative inline-flex h-8 w-14 shrink-0 rounded-full transition-colors">
+                                        <span :class="sheetAutomation.enabled ? 'translate-x-6' : 'translate-x-0'"
+                                            class="inline-block h-7 w-7 m-0.5 rounded-full bg-white shadow transition-transform"></span>
+                                    </button>
+                                </div>
+                                <div class="px-4 py-3">
+                                    <p class="text-sm font-medium text-gray-900 dark:text-gray-100">Schedule</p>
+                                    <p class="text-sm text-gray-600 dark:text-gray-300">{{ describeCron(sheetAutomation.cron) }}</p>
+                                    <p class="text-xs text-gray-400 font-mono mt-0.5">
+                                        {{ sheetAutomation.cron }}<span v-if="sheetAutomation.tolerance"> ± {{ sheetAutomation.tolerance }}s</span>
+                                    </p>
+                                </div>
+                                <div class="flex items-center justify-between gap-3 px-4 py-3">
+                                    <span class="text-sm font-medium text-gray-900 dark:text-gray-100">Next run</span>
+                                    <span class="text-sm text-gray-600 dark:text-gray-300">{{ sheetAutomation.enabled && isSet(sheetAutomation.next_run) ? formatRunTime(sheetAutomation.next_run) : '—' }}</span>
+                                </div>
+                                <div class="flex items-center justify-between gap-3 px-4 py-3">
+                                    <span class="text-sm font-medium text-gray-900 dark:text-gray-100">Last run</span>
+                                    <span class="text-sm text-gray-600 dark:text-gray-300">{{ isSet(sheetAutomation.last_run) ? formatRunTime(sheetAutomation.last_run) : 'Never' }}</span>
+                                </div>
+                                <div v-if="sheetAutomation.last_error" class="px-4 py-3">
+                                    <p class="text-sm font-medium text-red-600 dark:text-red-400">Last run failed</p>
+                                    <p class="text-xs text-red-700 dark:text-red-300 break-words">{{ sheetAutomation.last_error }}</p>
+                                </div>
+                                <div class="px-4 py-3">
+                                    <p class="text-sm font-medium text-gray-900 dark:text-gray-100">Command</p>
+                                    <code class="block mt-1 text-xs font-mono text-gray-600 dark:text-gray-300 break-all">{{ sheetAutomation.cmd }}</code>
+                                </div>
+                                <button @click="openAutomationHistory(sheetAutomation)" class="w-full flex items-center justify-between px-4 py-3 text-left">
+                                    <span class="text-sm font-medium text-gray-900 dark:text-gray-100">History</span>
+                                    <span class="text-gray-400">›</span>
+                                </button>
+                            </div>
+
+                            <button @click="runAutomation(sheetAutomation.id)"
+                                class="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-semibold">
+                                Run now
+                            </button>
+                            <div class="grid grid-cols-2 gap-3">
+                                <button @click="editFromSheet(sheetAutomation)"
+                                    class="py-3 rounded-2xl bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 font-medium">
                                     Edit
                                 </button>
-                                <button
-                                    @click="deleteAutomation(automation)"
-                                    title="Delete"
-                                    class="mr-2 inline-flex items-center px-2 py-1 border border-red-300 dark:border-red-800 text-xs leading-4 font-medium rounded-md text-red-700 dark:text-red-400 bg-white dark:bg-gray-800 hover:bg-red-50 dark:hover:bg-red-900/40 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500"
-                                >
+                                <button @click="deleteFromSheet(sheetAutomation)"
+                                    class="py-3 rounded-2xl bg-white dark:bg-gray-800 text-red-600 dark:text-red-400 font-medium">
                                     Delete
                                 </button>
-                                <button
-                                    @click="runAutomation(automation.id)"
-                                    class="mr-2 inline-flex items-center px-2 py-1 border border-transparent text-xs leading-4 font-medium rounded-md text-white bg-amber-600 hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-amber-500 disabled:opacity-50"
-                                >
-                                    Run
-                                </button>
-                                <label class="inline-flex items-center">
-                                    <input
-                                        type="checkbox"
-                                        :checked="automation.enabled"
-                                        @change="updateAutomation(automation.id, $event.target.checked)"
-                                        class="rounded border-gray-300 dark:border-gray-600 text-amber-600 shadow-sm focus:border-amber-300 focus:ring focus:ring-amber-200 focus:ring-opacity-50 dark:bg-gray-700"
-                                    >
-                                    <span class="ml-2 text-sm" :class="automation.enabled ? 'text-green-600 dark:text-green-400 font-medium' : 'text-gray-500 dark:text-gray-400'">
-                                        {{ automation.enabled ? 'Enabled' : 'Disabled' }}
-                                    </span>
-                                </label>
-                            </div>
-                        </div>
-                        
-                                    <div class="space-y-3 text-sm">
-                                        <div class="hidden md:block">
-                                            <p class="text-gray-500 dark:text-gray-400 font-medium mb-1">Command</p>
-                                            <code class="block bg-gray-50 dark:bg-gray-900/50 p-2 rounded text-xs text-gray-700 dark:text-gray-300 break-all">{{ automation.cmd }}</code>
-                                        </div>
-                                        
-                                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                            <div>
-                                                <p class="text-gray-500 dark:text-gray-400 font-medium mb-1">Schedule</p>
-                                                <p class="text-gray-700 dark:text-gray-300">{{ automation.cron }} ± {{ automation.tolerance }}s</p>
-                                            </div>
-                                            <div>
-                                                <p class="text-gray-500 dark:text-gray-400 font-medium mb-1">Next Run</p>
-                                                <p class="text-gray-700 dark:text-gray-300">{{ formatDate(automation.next_run) || 'N/A' }}</p>
-                                            </div>
-                                        </div>
-                                        
-                                        <div>
-                                            <p class="text-gray-500 dark:text-gray-400 font-medium mb-1">Last Run</p>
-                                            <p class="text-gray-700 dark:text-gray-300">{{ formatDate(automation.last_run) || 'Never' }}</p>
-                                        </div>
-                                        
-                                        <div v-if="automation.last_error" class="bg-red-50 dark:bg-red-900/50 border border-red-200 dark:border-red-800/50 rounded p-2">
-                                            <p class="text-red-600 dark:text-red-400 font-medium text-xs mb-1">Last Error</p>
-                                            <p class="text-red-800 dark:text-red-300 text-xs">{{ automation.last_error }}</p>
-                                        </div>
-                                    </div>
-                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
-            </section>
+            </transition>
 
             <!-- Automation Editor -->
             <div
                 v-if="editor.open"
-                class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4"
+                class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40"
                 @click.self="closeAutomationEditor()"
                 @keydown.esc="closeAutomationEditor()"
             >
                 <form
                     @submit.prevent="saveAutomation()"
-                    class="w-full max-w-lg bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+                    class="w-full sm:max-w-lg bg-white dark:bg-gray-800 rounded-t-3xl sm:rounded-3xl shadow-xl p-5 space-y-4 max-h-[90vh] overflow-y-auto"
+                    style="padding-bottom: calc(1.25rem + env(safe-area-inset-bottom))"
                 >
                     <h3 class="text-lg font-semibold text-gray-900 dark:text-gray-50">
                         {{ editor.id === null ? 'Add Automation' : 'Edit Automation #' + editor.id }}
@@ -728,12 +485,6 @@
 
             <!-- Action Log Tab -->
             <section v-show="activeTab === 'action_logs'">
-                <h2 class="text-lg font-semibold text-gray-900 dark:text-gray-50 mb-6 flex items-center">
-                    <svg class="w-5 h-5 mr-2 text-gray-600 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path>
-                    </svg>
-                    Action Log
-                </h2>
                 <div class="mb-6 max-h-80" v-show="entityIdFilter">
                     <canvas id="actionLogChart"></canvas>
                 </div>
@@ -771,6 +522,85 @@
                 </div>
             </section>
         </main>
+
+        <!-- Bottom tab bar -->
+        <nav class="glass pb-safe fixed bottom-0 inset-x-0 z-40 border-t border-gray-200/70 dark:border-gray-800">
+            <div class="max-w-md mx-auto flex justify-around">
+                <button v-for="tab in tabs" :key="tab.id" @click="selectTab(tab.id)"
+                    :class="activeTab === tab.id ? 'text-amber-600 dark:text-amber-400' : 'text-gray-500 dark:text-gray-400'"
+                    class="flex-1 flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-medium">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" :d="tab.icon"></path>
+                    </svg>
+                    {{ tab.label }}
+                </button>
+            </div>
+        </nav>
+
+        <!-- Device sheet -->
+        <transition name="sheet">
+            <div v-if="sheet.open && sheetAccessory" @click.self="closeSheet"
+                class="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center">
+                <div class="sheet-panel w-full sm:max-w-md bg-gray-100 dark:bg-gray-900 rounded-t-3xl sm:rounded-3xl max-h-[85vh] overflow-y-auto pb-safe">
+                    <div class="sticky top-0 bg-gray-100/95 dark:bg-gray-900/95 backdrop-blur px-5 pt-3 pb-3">
+                        <div class="mx-auto mb-3 h-1.5 w-10 rounded-full bg-gray-300 dark:bg-gray-700 sm:hidden"></div>
+                        <div class="flex items-center gap-3">
+                            <span :class="iconClass(sheetAccessory)" class="w-10 h-10 rounded-full flex items-center justify-center shrink-0">
+                                <span class="icon w-5 h-5" v-html="getAccessoryIcon(sheetAccessory.icon)"></span>
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <h3 class="text-lg font-semibold text-gray-900 dark:text-gray-50 truncate">{{ sheetAccessory.name }}</h3>
+                                <p class="text-sm text-gray-500 dark:text-gray-400">{{ sheet.area }} · {{ tileStatus(sheetAccessory) }}</p>
+                            </div>
+                            <button @click="closeSheet" aria-label="Close"
+                                class="w-8 h-8 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-500 flex items-center justify-center">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"></path></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="px-4 pb-5">
+                        <div class="bg-white dark:bg-gray-800 rounded-2xl divide-y divide-gray-100 dark:divide-gray-700/60">
+                            <div v-for="c in sheetAccessory.chars" :key="c.id" class="flex items-center gap-3 px-4 py-3 min-h-[3.25rem]">
+                                <button @click="openHistory(c)" class="flex-1 min-w-0 text-left" :aria-label="'History of ' + typeLabel(c.type)">
+                                    <span class="block text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{{ typeLabel(c.type) }}</span>
+                                    <span class="block text-xs text-gray-400">History ›</span>
+                                </button>
+
+                                <!-- Power -->
+                                <button v-if="isBooleanType(c.type)" role="switch" :aria-checked="isOn(c)" @click="togglePower(c)"
+                                    :class="isOn(c) ? 'bg-amber-500' : 'bg-gray-300 dark:bg-gray-600'"
+                                    class="relative inline-flex h-8 w-14 shrink-0 rounded-full transition-colors">
+                                    <span :class="isOn(c) ? 'translate-x-6' : 'translate-x-0'"
+                                        class="inline-block h-7 w-7 m-0.5 rounded-full bg-white shadow transition-transform"></span>
+                                </button>
+
+                                <!-- Numbers that can be set -->
+                                <div v-else-if="isRangeType(c.type)" class="flex items-center gap-2">
+                                    <button @click="stepValue(c, -1)" :disabled="!canStep(c, -1)" aria-label="Decrease"
+                                        class="w-9 h-9 rounded-full bg-gray-100 dark:bg-gray-700 text-lg font-semibold disabled:opacity-40">−</button>
+                                    <span class="w-14 text-center text-lg font-semibold tabular-nums text-gray-900 dark:text-gray-50">{{ formatValue(c) }}</span>
+                                    <button @click="stepValue(c, 1)" :disabled="!canStep(c, 1)" aria-label="Increase"
+                                        class="w-9 h-9 rounded-full bg-gray-100 dark:bg-gray-700 text-lg font-semibold disabled:opacity-40">+</button>
+                                </div>
+
+                                <!-- Modes -->
+                                <div v-else-if="getDropdownOptions(c.type).length" class="flex rounded-xl bg-gray-100 dark:bg-gray-700 p-0.5">
+                                    <button v-for="option in getDropdownOptions(c.type)" :key="option" @click="setValue(c, option)"
+                                        :class="c.value === option ? 'bg-white dark:bg-gray-500 shadow-sm text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-300'"
+                                        class="px-3 py-1.5 rounded-[10px] text-sm font-medium">
+                                        {{ optionLabel(option) }}
+                                    </button>
+                                </div>
+
+                                <!-- Readings -->
+                                <span v-else class="text-lg font-semibold tabular-nums text-gray-900 dark:text-gray-50">{{ formatValue(c) }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </transition>
     </div>
 
     <script>
@@ -791,6 +621,14 @@
                 return {
                     loading: false,
                     activeTab: 'characteristics',
+                    tabs: [
+                        { id: 'characteristics', label: 'Devices', title: 'Devices', icon: 'M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6h-6v6H4a1 1 0 01-1-1v-9.5z' },
+                        { id: 'automations', label: 'Automations', title: 'Automations', icon: 'M12 7v5l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' },
+                        { id: 'action_logs', label: 'Log', title: 'Action Log', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4' }
+                    ],
+                    sheet: { open: false, area: '', name: '' },
+                    autoSheet: { open: false, id: null },
+                    lastRefresh: 0,
                     data: {
                         now: '',
                         name: '',
@@ -823,6 +661,32 @@
                 };
             },
             computed: {
+                tabTitle() {
+                    const tab = this.tabs.find(t => t.id === this.activeTab);
+                    return tab ? tab.title : '';
+                },
+                // Rooms with something besides sensors: sensors are listed in their own section.
+                areaNames() {
+                    return Object.keys(this.groupedCharacteristics).filter(area => this.roomAccessories(area).length > 0);
+                },
+                sensors() {
+                    const list = [];
+                    for (const area of Object.keys(this.groupedCharacteristics)) {
+                        for (const acc of this.accessoriesIn(area)) {
+                            if (this.isSensor(acc)) list.push({ area, acc });
+                        }
+                    }
+                    return list;
+                },
+                sheetAutomation() {
+                    if (!this.autoSheet.open) return null;
+                    return this.data.automations.find(a => a.id === this.autoSheet.id) || null;
+                },
+                // The accessory shown in the sheet, rebuilt from fresh data on every refresh.
+                sheetAccessory() {
+                    if (!this.sheet.open) return null;
+                    return this.accessoriesIn(this.sheet.area).find(a => a.name === this.sheet.name) || null;
+                },
                 groupedCharacteristics() {
                     const areaGroups = {};
                     
@@ -902,10 +766,20 @@
             async mounted() {
                 await this.checkAuthStatus();
                 await this.refreshData();
-                // Auto-refresh every 30 seconds
+                // Auto-refresh every 30 seconds while visible, and at once when the
+                // app comes back to the foreground (an installed app is often
+                // resumed, not reloaded, so it would otherwise show stale values).
                 setInterval(() => {
-                    this.refreshData();
+                    if (document.visibilityState === 'visible') this.refreshData();
                 }, 30000);
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'visible' && Date.now() - this.lastRefresh > 5000) {
+                        this.refreshData();
+                    }
+                });
+                document.addEventListener('keydown', (event) => {
+                    if (event.key === 'Escape') { this.closeSheet(); this.closeAutomationSheet(); }
+                });
                 
                 // Prevent double-tap zoom on iOS Safari
                 let lastTouchEnd = 0;
@@ -928,7 +802,6 @@
                             await this.updateAutomation(automation.id, targetState);
                         }
                     }
-                    this.showAlert(`Toggled all automations in group '${groupName}' to ${targetState ? 'enabled' : 'disabled'}`, 'info');
                 },
                 async fetchEntityIds() {
                     try {
@@ -1020,6 +893,7 @@
                         const response = await apiFetch('/s/all');
                         if (!response.ok) throw new Error('Failed to fetch data');
                         this.data = await response.json();
+                        this.lastRefresh = Date.now();
                         this.alert.message = '';
                     } catch (error) {
                         this.showAlert('Failed to load data: ' + error.message, 'error');
@@ -1028,57 +902,48 @@
                     }
                 },
                 
+                // Shows the new value at once and puts the old one back if the
+                // device command fails. Success needs no message: the control shows it.
                 async updateCharacteristic(id, value) {
+                    const characteristic = this.data.characteristics.find(c => c.id == id);
+                    const previous = characteristic ? characteristic.value : undefined;
+                    if (characteristic) characteristic.value = value;
                     try {
                         const response = await apiFetch(`/s/c/${id}`, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ value: value })
                         });
-                        
                         if (!response.ok) {
-                            const error = await response.json();
-                            throw new Error(error.message || 'Update failed');
+                            const result = await response.json().catch(() => ({}));
+                            throw new Error(result.error || result.message || `HTTP ${response.status}`);
                         }
-                        
-                        // Update local data
-                        const characteristic = this.data.characteristics.find(c => c.id == id);
-                        if (characteristic) {
-                            characteristic.value = value;
-                        }
-                        
-                        const characteristicName = characteristic ? characteristic.name : `#${id}`;
-                        this.showAlert(`Updated ${characteristicName} to ${value}`, 'info');
                     } catch (error) {
-                        this.showAlert('Failed to update characteristic: ' + error.message, 'error');
+                        if (characteristic && characteristic.value === value) characteristic.value = previous;
+                        const name = characteristic ? characteristic.name : `#${id}`;
+                        this.showAlert(`Could not change ${name}: ${error.message}`, 'error');
                     }
                 },
-                
+                // Like updateCharacteristic: the switch moves at once and moves back on failure.
                 async updateAutomation(id, enabled) {
+                    const automation = this.data.automations.find(a => a.id == id);
+                    const previous = automation ? automation.enabled : undefined;
+                    if (automation) automation.enabled = enabled;
                     try {
                         const response = await apiFetch(`/s/a/${id}`, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ value: enabled.toString() })
                         });
-                        
                         if (!response.ok) {
-                            const error = await response.json();
-                            throw new Error(error.message || 'Update failed');
-                        }
-                        
-                        this.showAlert(`Successfully ${enabled ? 'enabled' : 'disabled'} automation #${id}`, 'info');
-                        
-                        // Update local data
-                        const automation = this.data.automations.find(a => a.id == id);
-                        if (automation) {
-                            automation.enabled = enabled;
+                            const result = await response.json().catch(() => ({}));
+                            throw new Error(result.error || result.message || `HTTP ${response.status}`);
                         }
                     } catch (error) {
-                        this.showAlert('Failed to update automation: ' + error.message, 'error');
+                        if (automation && automation.enabled === enabled) automation.enabled = previous;
+                        this.showAlert(`Could not ${enabled ? 'enable' : 'disable'} automation #${id}: ${error.message}`, 'error');
                     }
                 },
-
                 async runAutomation(id) {
                     try {
                         const response = await apiFetch(`/s/a/${id}/run`, {
@@ -1091,7 +956,8 @@
                             throw new Error(error.message || 'Run failed');
                         }
 
-                        this.showAlert(`Successfully ran automation #${id}`, 'info');
+                        const automation = this.data.automations.find(a => a.id == id);
+                        this.showAlert(`Ran ${automation ? automation.name : '#' + id}`, 'info');
                     } catch (error) {
                         this.showAlert('Failed to run automation: ' + error.message, 'error');
                     }
@@ -1245,6 +1111,179 @@
                     this.showAlert('Saved, but the server has not reloaded yet. Check its log, then refresh the page.', 'error');
                 },
 
+                selectTab(id) {
+                    if (this.activeTab === id) {
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
+                    this.activeTab = id;
+                },
+                groupAnchor(group) {
+                    return 'group-' + encodeURIComponent(group);
+                },
+                scrollToId(id) {
+                    const el = document.getElementById(id);
+                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                },
+                isSet(dateString) {
+                    return !!dateString && !dateString.startsWith('0001-01-01');
+                },
+                // One line for a tile: when it runs next, or why it will not.
+                automationStatus(automation) {
+                    if (!automation.enabled) return 'Off';
+                    if (automation.last_error) return 'Last run failed';
+                    if (this.isSet(automation.next_run)) return 'Next ' + this.formatShortRun(automation.next_run);
+                    return this.describeCron(automation.cron);
+                },
+                // "21:30" today, "Tue 01:30" within a week, "Dec 24 08:00" after that.
+                formatShortRun(iso) {
+                    const date = new Date(iso);
+                    const now = new Date();
+                    const time = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+                    if (date.toDateString() === now.toDateString()) return time;
+                    if (date - now < 6 * 24 * 3600 * 1000) return date.toLocaleDateString(undefined, { weekday: 'short' }) + ' ' + time;
+                    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + time;
+                },
+                openAutomationSheet(automation) {
+                    this.autoSheet = { open: true, id: automation.id };
+                },
+                closeAutomationSheet() {
+                    this.autoSheet.open = false;
+                },
+                editFromSheet(automation) {
+                    this.closeAutomationSheet();
+                    this.openAutomationEditor(automation);
+                },
+                async deleteFromSheet(automation) {
+                    this.closeAutomationSheet();
+                    await this.deleteAutomation(automation);
+                },
+                openAutomationHistory(automation) {
+                    this.closeAutomationSheet();
+                    this.showCharacteristicLog({ name: `Automation ${automation.id}` });
+                    window.scrollTo({ top: 0 });
+                },
+                areaAnchor(area) {
+                    return 'area-' + encodeURIComponent(area);
+                },
+                scrollToArea(area) {
+                    this.scrollToId(this.areaAnchor(area));
+                },
+                // Accessories of an area, each with its characteristics in a fixed order.
+                accessoriesIn(area) {
+                    const accessories = this.groupedCharacteristics[area] || {};
+                    const order = ['On', 'Active', 'TargetHeaterCoolerState', 'HeatingThresholdTemperature', 'CoolingThresholdTemperature',
+                        'RotationSpeed', 'CurrentTemperature', 'CurrentRelativeHumidity', 'CurrentHeaterCoolerState'];
+                    const rank = t => { const i = order.indexOf(t); return i < 0 ? order.length : i; };
+                    return Object.entries(accessories).map(([name, chars]) => {
+                        const sorted = [...chars].sort((a, b) => rank(a.type) - rank(b.type) || a.id - b.id);
+                        return {
+                            name,
+                            icon: sorted[0].icon,
+                            chars: sorted,
+                            power: sorted.find(c => this.isBooleanType(c.type)) || null,
+                            byType: type => sorted.find(c => c.type === type)
+                        };
+                    });
+                },
+                // A sensor only reports values: no power switch, nothing to set.
+                isSensor(acc) {
+                    return !acc.power && acc.chars.every(c => this.isReadOnly(c.type));
+                },
+                roomAccessories(area) {
+                    return this.accessoriesIn(area).filter(acc => !this.isSensor(acc));
+                },
+                isSimpleSwitch(acc) {
+                    return acc.chars.length === 1 && acc.power !== null;
+                },
+                isOn(c) {
+                    return c.value === 'true' || c.value === 'ActiveActive';
+                },
+                togglePower(c) {
+                    const options = this.getBooleanOptions(c.type);
+                    this.updateCharacteristic(c.id, this.isOn(c) ? options[1].value : options[0].value);
+                },
+                // A device that is off looks dimmed; one without a power switch (a sensor) never does.
+                tileActive(acc) {
+                    return !acc.power || this.isOn(acc.power);
+                },
+                iconClass(acc) {
+                    if (!acc.power) return 'bg-sky-100 text-sky-600 dark:bg-sky-900/50 dark:text-sky-300';
+                    return this.isOn(acc.power)
+                        ? 'bg-amber-100 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300'
+                        : 'bg-gray-200 text-gray-500 dark:bg-gray-800 dark:text-gray-400';
+                },
+                onTileClick(area, acc) {
+                    if (this.isSimpleSwitch(acc)) {
+                        this.togglePower(acc.power);
+                    } else {
+                        this.sheet = { open: true, area, name: acc.name };
+                    }
+                },
+                closeSheet() {
+                    this.sheet.open = false;
+                },
+                openHistory(c) {
+                    this.closeSheet();
+                    this.showCharacteristicLog(c);
+                    window.scrollTo({ top: 0 });
+                },
+                // One line of status for a tile: "18.3° · 52%", "Heat · 26°", "Off".
+                tileStatus(acc) {
+                    if (acc.power && !this.isOn(acc.power)) return 'Off';
+                    if (this.isSimpleSwitch(acc)) return 'On';
+                    const parts = [];
+                    const mode = acc.byType('TargetHeaterCoolerState');
+                    if (mode && mode.value) {
+                        parts.push(this.optionLabel(mode.value));
+                        const target = acc.byType(mode.value.endsWith('Cool') ? 'CoolingThresholdTemperature' : 'HeatingThresholdTemperature');
+                        if (target && target.value !== '') parts.push(this.formatValue(target));
+                    }
+                    const temperature = acc.byType('CurrentTemperature');
+                    if (temperature && !mode) parts.push(this.formatValue(temperature));
+                    const humidity = acc.byType('CurrentRelativeHumidity');
+                    if (humidity) parts.push(this.formatValue(humidity));
+                    if (parts.length === 0) return acc.power ? 'On' : '—';
+                    return parts.join(' · ');
+                },
+                typeLabel(type) {
+                    const labels = {
+                        On: 'Power', Active: 'Power',
+                        CurrentTemperature: 'Temperature', CurrentRelativeHumidity: 'Humidity',
+                        CurrentHeaterCoolerState: 'Status', TargetHeaterCoolerState: 'Mode',
+                        HeatingThresholdTemperature: 'Heat to', CoolingThresholdTemperature: 'Cool to',
+                        RotationSpeed: 'Fan speed'
+                    };
+                    return labels[type] || this.formatOptionLabel(type);
+                },
+                optionLabel(option) {
+                    return option.replace(/^(Target|Current)HeaterCoolerState/, '');
+                },
+                formatValue(c) {
+                    if (c.value === '' || c.value === undefined) return '—';
+                    const n = parseFloat(c.value);
+                    switch (c.type) {
+                        case 'CurrentTemperature': return `${+n.toFixed(1)}°`;
+                        case 'HeatingThresholdTemperature':
+                        case 'CoolingThresholdTemperature': return `${Math.round(n)}°`;
+                        case 'CurrentRelativeHumidity': return `${Math.round(n)}%`;
+                        case 'RotationSpeed': return `${Math.round(n)}`;
+                        case 'CurrentHeaterCoolerState': return this.optionLabel(c.value);
+                    }
+                    return Number.isNaN(n) ? c.value : String(+n.toFixed(1));
+                },
+                canStep(c, direction) {
+                    const v = parseFloat(c.value);
+                    if (Number.isNaN(v)) return false;
+                    return direction < 0 ? v > parseFloat(c.min) : v < parseFloat(c.max);
+                },
+                stepValue(c, direction) {
+                    if (!this.canStep(c, direction)) return;
+                    const next = Math.min(parseFloat(c.max), Math.max(parseFloat(c.min), Math.round(parseFloat(c.value)) + direction));
+                    this.updateCharacteristic(c.id, String(next));
+                },
+                setValue(c, value) {
+                    if (c.value !== value) this.updateCharacteristic(c.id, value);
+                },
                 showCharacteristicLog(characteristic) {
                     this.activeTab = 'action_logs';
                     this.entityIdFilter = characteristic.name;

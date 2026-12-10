@@ -110,6 +110,22 @@ func (r *CharacteristicRunner) runGetter() {
 	}
 }
 
+// SetFromAPI runs the setter for a value set in the web UI. On success the
+// value becomes the current one right away, for the UI and for HomeKit, rather
+// than at the next poll, and the change is logged like one made in HomeKit.
+func (r *CharacteristicRunner) SetFromAPI(val any) error {
+	param := ch.ConvertValueToCommandLine(val, r.Config.Type)
+	if err := r.RunSetter(param); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	r.lastValue = val
+	r.mu.Unlock()
+	r.C.SetValueRequest(val, nil) // no request: HomeKit is told, the setter is not run again
+	r.ActionLog.LogAction(r.Name, r.Config.Type, param)
+	return nil
+}
+
 func (r *CharacteristicRunner) RunSetter(param string) error {
 	cmd := r.Config.Set + " " + param
 	_, err := utils.Exec(cmd)
