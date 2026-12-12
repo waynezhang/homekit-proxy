@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/brutella/hap"
@@ -35,6 +36,8 @@ const (
 	// Wait before restarting a server that stopped by itself, so a persistent
 	// failure (port in use, network down) does not become a busy loop.
 	restartDelay = 2 * time.Second
+	// How often action log entries past their retention are deleted.
+	actionLogPruneInterval = 24 * time.Hour
 )
 
 // Serve runs the server and reloads it whenever device.yaml or automation.yaml
@@ -47,6 +50,7 @@ func Serve(cfgDir string, dbPath string) {
 	authManager := auth.NewAuthManager(dbPath)
 	actionLog, err := actionlog.New(filepath.Join(dbPath, "action_log.db"))
 	utils.CheckFatalError(err, "[ActionLog] Failed to initialize action log")
+	go pruneActionLog(actionLog, logRetention())
 
 	// Watch before the first load, so a change made while loading is not missed.
 	changes := watchFiles(context.Background(), configPollInterval,
@@ -196,11 +200,49 @@ func (m *HMManager) run(ctx context.Context) error {
 	return err
 }
 
+// logRetention reads HOMEKIT_PROXY_SENSOR_RETENTION_DAYS and
+// HOMEKIT_PROXY_LOG_RETENTION_DAYS. Unset or zero keeps that history forever.
+func logRetention() actionlog.Retention {
+	days := func(name string) int {
+		v := os.Getenv(name)
+		if v == "" {
+			return 0
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			slog.Error("[ActionLog] "+name+" must be a whole number of days, 0 or more", "value", v)
+			os.Exit(1)
+		}
+		return n
+	}
+	return actionlog.Retention{
+		SensorDays: days("HOMEKIT_PROXY_SENSOR_RETENTION_DAYS"),
+		OtherDays:  days("HOMEKIT_PROXY_LOG_RETENTION_DAYS"),
+	}
+}
+
+// pruneActionLog deletes action log entries past their retention, now and
+// then once a day. It does nothing when everything is kept forever.
+func pruneActionLog(al *actionlog.ActionLog, r actionlog.Retention) {
+	if r.SensorDays <= 0 && r.OtherDays <= 0 {
+		return
+	}
+	for {
+		n, err := al.Prune(r)
+		if err != nil {
+			slog.Error("[ActionLog] Pruning failed", "err", err)
+		} else {
+			slog.Info("[ActionLog] Pruned old entries", "deleted", n, "sensor_days", r.SensorDays, "other_days", r.OtherDays)
+		}
+		time.Sleep(actionLogPruneInterval)
+	}
+}
+
 func (m *HMManager) runAutomation(id int) error {
 	for _, r := range m.automations {
 		if r.Config.Id == id {
 			slog.Info("[Automation] Running automation", "id", id)
-			_, err := utils.Exec(r.Config.Cmd)
+			_, err := utils.Exec(r.Config.Cmd, time.Duration(r.Config.Timeout)*time.Second)
 			r.LastRun = time.Now()
 			r.LastError = err
 			return err

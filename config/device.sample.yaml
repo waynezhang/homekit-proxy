@@ -14,6 +14,9 @@ accessories:
         characteristics:
           - type: "CurrentTemperature"
             poll: 60
+            # Optional: seconds the get or set command may run before it is
+            # killed. Defaults to 60.
+            timeout: 30
             get: echo "26.0"
             set: 
       - typestring: "82"

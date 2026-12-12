@@ -57,6 +57,8 @@ When you interact with an accessory in the Home app (e.g., turn on a light), Hom
 
 This will start the HomeKit Proxy server. You can then add the bridge to your Home app by scanning the QR code displayed in the console or by entering the PIN code.
 
+By default only warnings and errors are logged. Add `-v` to also log value changes and actions, or `-vv` to log every poll and command as well.
+
 ## Configuration
 
 See `config/device.sample.yaml` and `config/automation.sample.yaml`.
@@ -73,6 +75,8 @@ See `config/device.sample.yaml` and `config/automation.sample.yaml`.
 | `HOMEKIT_PROXY_BINDADDR`   | The address and port to bind the HomeKit proxy to.                          |
 | `HOMEKIT_PROXY_IFACE`      | The network interface to use for the HomeKit proxy.                         |
 | `HOMEKIT_PROXY_NTFY_TOPIC` | The ntfy.sh topic to send notifications to when an automation is triggered. |
+| `HOMEKIT_PROXY_SENSOR_RETENTION_DAYS` | Days of sensor readings (`CurrentTemperature`, `CurrentRelativeHumidity`) to keep in the action log. Default `0`: keep forever. |
+| `HOMEKIT_PROXY_LOG_RETENTION_DAYS` | Days of all other device history to keep in the action log. Default `0`: keep forever. Old entries are deleted at startup and once a day; each device's latest value and the automation records are always kept. |
 
 ## Web UI
 

@@ -48,6 +48,9 @@ type CharacteristicsConfig struct {
 	Min  int
 	Max  int
 	Step int
+	// Timeout is how many seconds the getter or setter may run before it is
+	// killed. Zero means utils.DefaultTimeout.
+	Timeout int
 }
 
 type AutomationConfig struct {
@@ -58,6 +61,9 @@ type AutomationConfig struct {
 	Enabled bool
 	Id      int
 	Group   string
+	// Timeout is how many seconds cmd may run before it is killed. Zero means
+	// utils.DefaultTimeout.
+	Timeout int
 }
 
 // Load reads device.yaml and automation.yaml from configDir. It returns an

@@ -84,10 +84,10 @@ func (r *CharacteristicRunner) Start(ctx context.Context) {
 }
 
 func (r *CharacteristicRunner) runGetter() {
-	slog.Info("[Characteristcs] Updating status of " + r.Name)
+	slog.Debug("[Characteristcs] Updating status of " + r.Name)
 
 	cmd := r.Config.Get
-	output, err := utils.Exec(cmd)
+	output, err := utils.Exec(cmd, time.Duration(r.Config.Timeout)*time.Second)
 	if err != nil {
 		slog.Error("[Characteristcs] Getter failed, skipping update", "name", r.Name, "err", err)
 		return
@@ -128,7 +128,7 @@ func (r *CharacteristicRunner) SetFromAPI(val any) error {
 
 func (r *CharacteristicRunner) RunSetter(param string) error {
 	cmd := r.Config.Set + " " + param
-	_, err := utils.Exec(cmd)
+	_, err := utils.Exec(cmd, time.Duration(r.Config.Timeout)*time.Second)
 	return err
 }
 

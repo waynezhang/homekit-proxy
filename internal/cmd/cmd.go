@@ -11,7 +11,7 @@ import (
 var RootCmd = func() *cobra.Command {
 	updateLogger(slog.LevelWarn)
 
-	var verbose bool
+	var verbose int
 	var rootCmd = &cobra.Command{
 		Use:   "homekit-proxy",
 		Short: "Homekit Proxy",
@@ -19,12 +19,15 @@ var RootCmd = func() *cobra.Command {
 			_ = cmd.Help()
 		},
 		PersistentPreRun: func(cmd *cobra.Command, args []string) {
-			if verbose {
+			switch {
+			case verbose >= 2:
+				updateLogger(slog.LevelDebug)
+			case verbose == 1:
 				updateLogger(slog.LevelInfo)
 			}
 		},
 	}
-	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "verbose output")
+	rootCmd.PersistentFlags().CountVarP(&verbose, "verbose", "v", "verbose output: -v logs changes and actions, -vv also every poll and command")
 
 	return rootCmd
 }()

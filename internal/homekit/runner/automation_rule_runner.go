@@ -53,7 +53,7 @@ func (r *AutomationRunner) Start(t time.Time, ctx context.Context) {
 			if r.Config.Enabled {
 				slog.Info("[Automation] Running automtion task", "name", r.Config.Name, "cmd", r.Config.Cmd)
 
-				_, err := utils.Exec(r.Config.Cmd)
+				_, err := utils.Exec(r.Config.Cmd, time.Duration(r.Config.Timeout)*time.Second)
 				r.LastRun = time.Now()
 				r.LastError = err
 				result := "success"

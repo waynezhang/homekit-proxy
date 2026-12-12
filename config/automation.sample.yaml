@@ -4,6 +4,8 @@ automations:
     cron: "* * * * *"
     cmd: "echo 'Some every minute automation'"
     offset: 0
+    # Optional: seconds cmd may run before it is killed. Defaults to 60.
+    timeout: 120
     group: "General"
   - id: 5
     name: "Another automation work"

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -267,6 +268,53 @@ func (al *ActionLog) GetDistinctEntityIDs() ([]string, error) {
 	}
 
 	return entityIDs, nil
+}
+
+// SensorTypes are the characteristics whose history is sensor data, kept for
+// its own retention period apart from the rest of the action log.
+var SensorTypes = []string{"CurrentTemperature", "CurrentRelativeHumidity"}
+
+// Retention says how many days of history to keep. Zero keeps it forever.
+type Retention struct {
+	SensorDays int // readings of SensorTypes
+	OtherDays  int // every other device characteristic
+}
+
+// Prune deletes device history older than r allows. It keeps the automation
+// records, which hold each automation's enabled state and last run, and the
+// newest entry of every device characteristic, so a device that has not
+// changed in a long time still shows its value. It returns how many entries
+// it deleted.
+func (al *ActionLog) Prune(r Retention) (int64, error) {
+	var deleted int64
+	sensor := "characteristic_type IN ('" + strings.Join(SensorTypes, "', '") + "')"
+	for _, p := range []struct {
+		days  int
+		match string
+	}{
+		{r.SensorDays, sensor},
+		{r.OtherDays, "NOT " + sensor + " AND characteristic_type NOT IN ('automation', 'automation_run')"},
+	} {
+		if p.days <= 0 {
+			continue
+		}
+		// Timestamps are stored as text with a zone offset; julianday compares
+		// them as instants, whatever the offset.
+		res, err := al.db.Exec(`
+		DELETE FROM action_logs
+		WHERE julianday(timestamp) < julianday('now', ?)
+		  AND `+p.match+`
+		  AND id NOT IN (
+			SELECT MAX(id) FROM action_logs GROUP BY entity_id, characteristic_type
+		  )
+		`, fmt.Sprintf("-%d days", p.days))
+		if err != nil {
+			return deleted, fmt.Errorf("failed to prune action log: %w", err)
+		}
+		n, _ := res.RowsAffected()
+		deleted += n
+	}
+	return deleted, nil
 }
 
 func (al *ActionLog) Close() error {
