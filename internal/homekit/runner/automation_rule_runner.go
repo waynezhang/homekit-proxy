@@ -51,7 +51,7 @@ func (r *AutomationRunner) Start(t time.Time, ctx context.Context) {
 			slog.Info("[Automation] Context is done, cancelling", "name", r.Config.Name, "cmd", r.Config.Cmd)
 		default:
 			if r.Config.Enabled {
-				slog.Info("[Automation] Running automtion task", "name", r.Config.Name, "cmd", r.Config.Cmd)
+				slog.Info("[Automation] Running automation task", "name", r.Config.Name, "cmd", r.Config.Cmd)
 
 				_, err := utils.Exec(r.Config.Cmd, time.Duration(r.Config.Timeout)*time.Second)
 				r.LastRun = time.Now()
@@ -63,7 +63,7 @@ func (r *AutomationRunner) Start(t time.Time, ctx context.Context) {
 				r.ActionLog.LogAction(actionlog.AutomationEntityID(r.Config.Id), "automation_run", result)
 				r.sendNtfyNotification()
 			} else {
-				slog.Info("[Automation] Skipping automtion task", "name", r.Config.Name, "cmd", r.Config.Cmd)
+				slog.Info("[Automation] Skipping automation task", "name", r.Config.Name, "cmd", r.Config.Cmd)
 			}
 
 			r.Start(ref, ctx)

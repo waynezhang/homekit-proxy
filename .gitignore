@@ -4,3 +4,6 @@ tmp
 scripts
 config/device.yaml
 config/automation.yaml
+
+# Binary built by go build in the repo root
+/homekit-proxy

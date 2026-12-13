@@ -2,11 +2,37 @@ name: Publish Docker Image
 on:
   push:
     branches: ['main']
+  # Pull requests run the tests only; images are published from main.
+  pull_request:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: waynezhang/homekit-proxy
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
+      - name: Check web/app.css is up to date
+        run: |
+          make css
+          git diff --exit-code web/app.css || { echo "::error::web/app.css is stale: run make css and commit it"; exit 1; }
+
   build-and-push-image:
+    needs: test
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: read

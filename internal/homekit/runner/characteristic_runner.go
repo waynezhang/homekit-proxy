@@ -38,14 +38,14 @@ func NewCharacteristicRunner(name string, area string, icon string, config *conf
 	}
 
 	r.C.OnCValueUpdate(func(c *characteristic.C, new, old interface{}, req *http.Request) {
-		slog.Info("[Characteristcs] Remote value changed", "name", r.Name, "new", new, "type", r.Config.Type, "hasReq", req != nil)
+		slog.Info("[Characteristics] Remote value changed", "name", r.Name, "new", new, "type", r.Config.Type, "hasReq", req != nil)
 		if req == nil {
 			return
 		}
 
 		param := ch.ConvertValueToCommandLine(new, r.Config.Type)
 		if err := r.RunSetter(param); err != nil {
-			slog.Error("[Characteristcs] Setter failed, not logging action", "name", r.Name, "err", err)
+			slog.Error("[Characteristics] Setter failed, not logging action", "name", r.Name, "err", err)
 			return
 		}
 
@@ -57,14 +57,14 @@ func NewCharacteristicRunner(name string, area string, icon string, config *conf
 
 func (r *CharacteristicRunner) Start(ctx context.Context) {
 	if len(r.Config.Get) == 0 {
-		slog.Info("[Characteristcs] No Getter, skip")
+		slog.Info("[Characteristics] No Getter, skip")
 		return
 	}
 
 	interval := time.Duration(r.Config.Poll) * time.Second
 	if interval <= 0 {
 		// Without this, a missing or zero poll would run the getter in a busy loop.
-		slog.Warn("[Characteristcs] No poll interval set, polling every 60 seconds", "name", r.Name)
+		slog.Warn("[Characteristics] No poll interval set, polling every 60 seconds", "name", r.Name)
 		interval = 60 * time.Second
 	}
 
@@ -75,7 +75,7 @@ func (r *CharacteristicRunner) Start(ctx context.Context) {
 			r.runGetter()
 			select {
 			case <-ctx.Done():
-				slog.Debug("[Characteristcs] Stopped polling", "name", r.Name)
+				slog.Debug("[Characteristics] Stopped polling", "name", r.Name)
 				return
 			case <-ticker.C:
 			}
@@ -84,12 +84,12 @@ func (r *CharacteristicRunner) Start(ctx context.Context) {
 }
 
 func (r *CharacteristicRunner) runGetter() {
-	slog.Debug("[Characteristcs] Updating status of " + r.Name)
+	slog.Debug("[Characteristics] Updating status of " + r.Name)
 
 	cmd := r.Config.Get
 	output, err := utils.Exec(cmd, time.Duration(r.Config.Timeout)*time.Second)
 	if err != nil {
-		slog.Error("[Characteristcs] Getter failed, skipping update", "name", r.Name, "err", err)
+		slog.Error("[Characteristics] Getter failed, skipping update", "name", r.Name, "err", err)
 		return
 	}
 
@@ -100,13 +100,13 @@ func (r *CharacteristicRunner) runGetter() {
 		r.lastValue = val
 		r.mu.Unlock()
 		if changed {
-			slog.Info("[Characteristcs] Setting remote value", "name", r.Name, "val", val)
+			slog.Info("[Characteristics] Setting remote value", "name", r.Name, "val", val)
 			r.C.SetValueRequest(val, nil)
 		}
 		valStr := ch.ConvertValueToCommandLine(val, r.Config.Type)
 		r.ActionLog.LogAction(r.Name, r.Config.Type, valStr)
 	} else {
-		slog.Error("[Characteristcs] No value parsed")
+		slog.Error("[Characteristics] No value parsed")
 	}
 }
 

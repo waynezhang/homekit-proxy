@@ -14,6 +14,12 @@ build:
 test:
 	@go test ./...
 
+# Rebuild web/app.css after changing classes in web/*.html. The built file is
+# committed, so building the server needs no Node.js.
+.PHONY: css
+css:
+	@npx --yes tailwindcss@3.4.17 -c tailwind.config.js -i web/tailwind.css -o web/app.css --minify
+
 .PHONY: install
 install:
 	@go install ${LDFLAGS} ./...

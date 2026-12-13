@@ -28,14 +28,7 @@
         window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', updateThemeColor);
     </script>
     
-    <!-- Tailwind CSS -->
-    <!-- Pinned version. No integrity hash: cdn.tailwindcss.com sends no CORS header, so the browser could not check one. -->
-    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
     <script>
-        tailwind.config = {
-            darkMode: 'media'
-        }
-        
         // Force update dark mode class on document
         function updateDarkMode() {
             const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -54,13 +47,13 @@
     </script>
     
     <!-- Vue 3 -->
-    <script src="https://unpkg.com/vue@3.5.47/dist/vue.global.prod.js" integrity="sha384-W2ojk88ZUPvbiuvpgICaVwPJaPCQ75znd7mMIK7bXKpHI77z7qd+ExTAvIcuXJug" crossorigin="anonymous"></script>
+    <script src="/vendor/vue.global.prod.js" integrity="sha384-W2ojk88ZUPvbiuvpgICaVwPJaPCQ75znd7mMIK7bXKpHI77z7qd+ExTAvIcuXJug"></script>
 
     <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE" crossorigin="anonymous"></script>
+    <script src="/vendor/chart.umd.min.js" integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE"></script>
 
     <!-- cronstrue: cron expressions to plain English -->
-    <script src="https://cdn.jsdelivr.net/npm/cronstrue@3.66.0/dist/cronstrue.min.js" integrity="sha384-nKWjZIRvw+a58MT3wIwiZtKmG90ZqYvEWkJ4XuSpJVMEGXprh+oTgxiQjPHp8Vyj" crossorigin="anonymous"></script>
+    <script src="/vendor/cronstrue.min.js" integrity="sha384-nKWjZIRvw+a58MT3wIwiZtKmG90ZqYvEWkJ4XuSpJVMEGXprh+oTgxiQjPHp8Vyj"></script>
     
     <!-- Custom CSS for mobile optimizations -->
     <style>
@@ -142,6 +135,8 @@
             touch-action: manipulation;
         }
     </style>
+    <!-- Built from Tailwind with make css. Last in head, as the CDN script put its styles. -->
+    <link rel="stylesheet" href="/app.css">
 </head>
 <body class="bg-gray-100 text-gray-900 dark:bg-gray-950 dark:text-gray-300 antialiased">
     <div id="app" class="min-h-screen">

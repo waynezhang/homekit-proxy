@@ -16,8 +16,7 @@ func (m *HMManager) startAuthHandler() {
 }
 
 func (m *HMManager) handleLogin(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	http.ServeFile(w, r, "web/login.html")
+	serveWebFile("login.html")(w, r)
 }
 
 func (m *HMManager) handleAPILogin(w http.ResponseWriter, r *http.Request) {

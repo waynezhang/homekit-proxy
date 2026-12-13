@@ -1,25 +1,69 @@
 package homekit
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"io/fs"
 	"net/http"
+	"path"
+	"sync"
+	"time"
+
+	"github.com/waynezhang/homekit-proxy/web"
 )
 
 func (m *HMManager) startUIHandler() {
-	m.server.ServeMux().HandleFunc("/manifest.json", allowMethod(http.MethodGet, func(res http.ResponseWriter, req *http.Request) {
-		res.Header().Set("Content-Type", "application/json")
-		http.ServeFile(res, req, "web/manifest.json")
-	}))
-	// App icons are public: the login page and the home screen need them
-	// before anyone signs in.
-	for _, name := range []string{"icon.svg", "icon-180.png", "icon-192.png", "icon-512.png"} {
-		file := "web/icons/" + name
-		m.server.ServeMux().HandleFunc("/icons/"+name, allowMethod(http.MethodGet, func(res http.ResponseWriter, req *http.Request) {
-			res.Header().Set("Cache-Control", "public, max-age=86400")
-			http.ServeFile(res, req, file)
-		}))
+	mux := m.server.ServeMux()
+	// The manifest, icons, stylesheet and scripts are public: the login page
+	// and the home screen need them before anyone signs in.
+	mux.HandleFunc("/manifest.json", allowMethod(http.MethodGet, serveWebFile("manifest.json")))
+	mux.HandleFunc("/app.css", allowMethod(http.MethodGet, serveWebFile("app.css")))
+	for _, dir := range []string{"icons", "vendor"} {
+		names, _ := fs.Glob(web.FS, dir+"/*")
+		for _, name := range names {
+			mux.HandleFunc("/"+name, allowMethod(http.MethodGet, serveWebFile(name)))
+		}
 	}
-	m.server.ServeMux().HandleFunc("/", allowMethod(http.MethodGet, m.authManager.RequireAuth(func(res http.ResponseWriter, req *http.Request) {
-		res.Header().Set("Content-Type", "text/html; charset=utf-8")
-		http.ServeFile(res, req, "web/index.html")
-	})))
+	mux.HandleFunc("/", allowMethod(http.MethodGet, m.authManager.RequireAuth(serveWebFile("index.html"))))
+}
+
+// serveWebFile serves one file of the embedded web UI. Browsers revalidate it
+// on every use, by its ETag, so a new deploy reaches them at once and an
+// unchanged file costs only a 304.
+func serveWebFile(name string) http.HandlerFunc {
+	return func(res http.ResponseWriter, req *http.Request) {
+		f, err := loadWebFile(name)
+		if err != nil {
+			http.NotFound(res, req)
+			return
+		}
+		res.Header().Set("ETag", f.etag)
+		res.Header().Set("Cache-Control", "no-cache")
+		if path.Ext(name) == ".html" {
+			res.Header().Set("Content-Type", "text/html; charset=utf-8")
+		}
+		http.ServeContent(res, req, name, time.Time{}, bytes.NewReader(f.data))
+	}
+}
+
+type webFile struct {
+	data []byte
+	etag string
+}
+
+var webFiles sync.Map // name → *webFile
+
+func loadWebFile(name string) (*webFile, error) {
+	if f, ok := webFiles.Load(name); ok {
+		return f.(*webFile), nil
+	}
+	data, err := web.FS.ReadFile(name)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(data)
+	f := &webFile{data: data, etag: `"` + hex.EncodeToString(sum[:8]) + `"`}
+	webFiles.Store(name, f)
+	return f, nil
 }

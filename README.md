@@ -22,7 +22,7 @@ When you interact with an accessory in the Home app (e.g., turn on a light), Hom
 
 ### Prerequisites
 
-*   Go 1.18 or later
+*   Go 1.25 or later (Node.js only to rebuild `web/app.css` with `make css`)
 
 ### Installation
 

@@ -16,6 +16,5 @@ WORKDIR /app
 # Install runtime dependencies
 RUN apk add --no-cache tzdata py3-requests
 COPY --from=build /go/src/app/bin/hkp /app/hkp
-COPY web ./web
 
 ENTRYPOINT ["/app/hkp", "serve", "-v", "-d", "/db", "-c", "/config"]
