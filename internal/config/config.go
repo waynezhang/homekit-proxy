@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 
 	"github.com/spf13/viper"
-	"github.com/waynezhang/homekit-proxy/internal/actionlog"
 )
 
 type Config struct {
@@ -14,7 +13,6 @@ type Config struct {
 	Ntfy        NtfyConfig
 	Accessories []*AccessoriesConfig
 	Automations []*AutomationConfig
-	actionLog   *actionlog.ActionLog
 }
 
 type NtfyConfig struct {
@@ -69,7 +67,7 @@ type AutomationConfig struct {
 // Load reads device.yaml and automation.yaml from configDir. It returns an
 // error instead of exiting, so a reload with a broken file can keep the
 // running config.
-func Load(configDir string, actionLog *actionlog.ActionLog) (Config, error) {
+func Load(configDir string) (Config, error) {
 	config := Config{}
 
 	deviceFile := filepath.Join(configDir, "device.yaml")
@@ -108,23 +106,13 @@ func Load(configDir string, actionLog *actionlog.ActionLog) (Config, error) {
 		return config, fmt.Errorf("parse %s: %w", automationFile, err)
 	}
 
-	config.Automations = automationConfig.Automations
-	config.actionLog = actionLog
-
-	// Load automation enabled state from action log
-	for _, a := range config.Automations {
-		a.Enabled = actionLog.GetAutomationEnabled(a.Id, false)
-	}
-
-	return config, nil
-}
-
-func (cfg *Config) SetAutomationEnabled(id int, enabled bool) {
-	for _, a := range cfg.Automations {
-		if a.Id == id {
-			a.Enabled = enabled
-			cfg.actionLog.LogAutomationEnabled(id, enabled)
-			break
+	for _, a := range automationConfig.Automations {
+		// rand.Intn panics on a negative range, so this would crash the scheduler.
+		if a.Offset < 0 {
+			return config, fmt.Errorf("parse %s: automation %d: offset must be 0 or more", automationFile, a.Id)
 		}
 	}
+	config.Automations = automationConfig.Automations
+
+	return config, nil
 }

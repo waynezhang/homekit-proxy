@@ -227,3 +227,58 @@ func TestNextRuns(t *testing.T) {
 		}
 	}
 }
+
+func TestSetAutomationEnabledKeepsComments(t *testing.T) {
+	dir := writeSample(t, sampleAutomations)
+
+	if err := SetAutomationEnabled(dir, 5, true); err != nil {
+		t.Fatal(err)
+	}
+	if as := parse(t, dir); as[0].Enabled || !as[1].Enabled {
+		t.Errorf("enabled = %v, %v; want false, true", as[0].Enabled, as[1].Enabled)
+	}
+	data, _ := os.ReadFile(AutomationFilePath(dir))
+	if !strings.Contains(string(data), "# every day at 7") {
+		t.Error("a comment was lost")
+	}
+	if err := SetAutomationEnabled(dir, 99, true); !errors.Is(err, ErrAutomationNotFound) {
+		t.Errorf("unknown id: got %v, want ErrAutomationNotFound", err)
+	}
+}
+
+func TestCreateAutomationStartsDisabled(t *testing.T) {
+	dir := writeSample(t, sampleAutomations)
+	if err := SetAutomationEnabled(dir, 5, true); err != nil {
+		t.Fatal(err)
+	}
+	id, err := CreateAutomation(dir, valid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range parse(t, dir) {
+		if a.Id == id && a.Enabled {
+			t.Error("a new automation should start disabled")
+		}
+	}
+}
+
+func TestMigrateEnabledRunsOnce(t *testing.T) {
+	dir := writeSample(t, sampleAutomations)
+	inLog := map[int]bool{5: true}
+
+	n, err := MigrateEnabled(dir, func(id int) bool { return inLog[id] })
+	if err != nil || n != 2 {
+		t.Fatalf("first migration: %d, %v; want 2, nil", n, err)
+	}
+	if as := parse(t, dir); as[0].Enabled || !as[1].Enabled {
+		t.Errorf("enabled = %v, %v; want false, true", as[0].Enabled, as[1].Enabled)
+	}
+
+	// Once the file has enabled keys, the action log no longer counts.
+	before, _ := os.ReadFile(AutomationFilePath(dir))
+	n, err = MigrateEnabled(dir, func(int) bool { return true })
+	after, _ := os.ReadFile(AutomationFilePath(dir))
+	if err != nil || n != 0 || string(before) != string(after) {
+		t.Errorf("second migration changed the file: %d, %v", n, err)
+	}
+}

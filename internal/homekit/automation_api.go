@@ -29,9 +29,6 @@ func handleAutomationEdit(m *HMManager) {
 			writeAutomationError(res, err)
 			return
 		}
-		// A new id may match one deleted earlier: start it disabled rather than
-		// inheriting that automation's enabled state from the action log.
-		m.actionLog.LogAutomationEnabled(id, false)
 
 		slog.Info("[API] Created automation", "id", id, "name", in.Name)
 		writeJSON(res, map[string]any{"result": "OK", "id": id})
@@ -66,7 +63,6 @@ func handleAutomationEdit(m *HMManager) {
 			writeAutomationError(res, err)
 			return
 		}
-		m.actionLog.LogAutomationEnabled(id, false)
 
 		slog.Info("[API] Deleted automation", "id", id)
 		writeJSON(res, map[string]any{"result": "OK"})

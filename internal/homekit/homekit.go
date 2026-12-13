@@ -52,6 +52,14 @@ func Serve(cfgDir string, dbPath string) {
 	utils.CheckFatalError(err, "[ActionLog] Failed to initialize action log")
 	go pruneActionLog(actionLog, logRetention())
 
+	// The enabled state of automations moved from the action log into
+	// automation.yaml. Before the watcher starts, so it causes no reload.
+	if n, err := config.MigrateEnabled(cfgDir, func(id int) bool { return actionLog.GetAutomationEnabled(id, false) }); err != nil {
+		slog.Error("[Config] Failed to move automation enabled states into automation.yaml", "err", err)
+	} else if n > 0 {
+		slog.Info("[Config] Moved automation enabled states into automation.yaml", "automations", n)
+	}
+
 	// Watch before the first load, so a change made while loading is not missed.
 	changes := watchFiles(context.Background(), configPollInterval,
 		filepath.Join(cfgDir, "device.yaml"), filepath.Join(cfgDir, "automation.yaml"))
@@ -123,7 +131,7 @@ func waitForValidConfig(changes <-chan struct{}, build func() (*HMManager, error
 // newManager loads the config and builds a server for it, without starting
 // anything, so it can run while the previous server is still serving.
 func newManager(cfgDir string, dbPath string, actionLog *actionlog.ActionLog, authManager *auth.AuthManager) (*HMManager, error) {
-	cfg, err := config.Load(cfgDir, actionLog)
+	cfg, err := config.Load(cfgDir)
 	if err != nil {
 		return nil, err
 	}

@@ -76,7 +76,7 @@ Value is a string regardless of characteristic type (e.g. `"22.5"` for temperatu
 ---
 
 ### `POST /s/a/{id}`
-Enables or disables an automation. State is persisted to the action log DB and survives restarts.
+Enables or disables an automation. The state is saved as `enabled` in `automation.yaml`, which then reloads the server like any other edit. Returns 404 for an unknown id.
 
 **Request:**
 ```json

@@ -22,6 +22,7 @@ import (
 
 var (
 	ErrAutomationNotFound = errors.New("automation not found")
+	errUnchanged          = errors.New("unchanged")
 
 	automationFileMu sync.Mutex
 )
@@ -34,7 +35,7 @@ const (
 )
 
 // AutomationInput is the editable part of an automation. Id is assigned on
-// create; the enabled state lives in the action log, not in the file.
+// create; the enabled state is set on its own, with SetAutomationEnabled.
 type AutomationInput struct {
 	Name   string `json:"name"`
 	Cron   string `json:"cron"`
@@ -145,6 +146,7 @@ func CreateAutomation(configDir string, in AutomationInput) (int, error) {
 		item := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 		setInt(item, "id", id)
 		setFields(item, in)
+		setBool(item, "enabled", false)
 		seq.Content = append(seq.Content, item)
 		return nil
 	})
@@ -164,6 +166,47 @@ func UpdateAutomation(configDir string, id int, in AutomationInput) error {
 		setFields(seq.Content[i], in)
 		return nil
 	})
+}
+
+func SetAutomationEnabled(configDir string, id int, enabled bool) error {
+	return editAutomations(configDir, func(seq *yaml.Node) error {
+		i := findAutomation(seq, id)
+		if i < 0 {
+			return ErrAutomationNotFound
+		}
+		setBool(seq.Content[i], "enabled", enabled)
+		return nil
+	})
+}
+
+// MigrateEnabled writes enabledOf(id) as `enabled` into every automation of a
+// file that has no `enabled` key yet: the enabled state used to live in the
+// action log. A file with any `enabled` key is already migrated and is left
+// alone, so an automation added later by hand starts disabled. It returns how
+// many automations it updated.
+func MigrateEnabled(configDir string, enabledOf func(id int) bool) (int, error) {
+	n := 0
+	err := editAutomations(configDir, func(seq *yaml.Node) error {
+		for _, item := range seq.Content {
+			if item.Kind == yaml.MappingNode && mappingValue(item, "enabled") != nil {
+				return errUnchanged
+			}
+		}
+		for _, item := range seq.Content {
+			if id, ok := automationID(item); ok {
+				setBool(item, "enabled", enabledOf(id))
+				n++
+			}
+		}
+		if n == 0 {
+			return errUnchanged
+		}
+		return nil
+	})
+	if errors.Is(err, errUnchanged) {
+		return 0, nil
+	}
+	return n, err
 }
 
 func DeleteAutomation(configDir string, id int) error {
@@ -280,6 +323,10 @@ func setString(m *yaml.Node, key, value string) {
 	// Double-quoted is unambiguous for any content, including newlines, and
 	// matches the style of the sample config.
 	setScalar(m, key, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Style: yaml.DoubleQuotedStyle, Value: value})
+}
+
+func setBool(m *yaml.Node, key string, value bool) {
+	setScalar(m, key, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: strconv.FormatBool(value)})
 }
 
 func setInt(m *yaml.Node, key string, value int) {

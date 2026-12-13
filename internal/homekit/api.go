@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/waynezhang/homekit-proxy/internal/config"
 	"github.com/waynezhang/homekit-proxy/internal/homekit/characteristics"
 	"github.com/waynezhang/homekit-proxy/internal/homekit/stat"
 	"github.com/waynezhang/homekit-proxy/internal/utils"
@@ -137,7 +138,12 @@ func handleUpdate(m *HMManager) {
 
 		slog.Info("[API] Update automation", "id", id, "enabled", body.Enabled)
 
-		m.config.SetAutomationEnabled(id, enabled)
+		// Saved in automation.yaml; the config watcher then reloads the server.
+		if err := config.SetAutomationEnabled(m.cfgDir, id, enabled); err != nil {
+			writeAutomationError(res, err)
+			return
+		}
+		m.actionLog.LogAutomationEnabled(id, enabled) // history for the Log tab only
 		res.Write([]byte("{\"result\": \"OK\"}"))
 	})))
     m.server.ServeMux().HandleFunc("/s/a/{id}/run", allowMethod(http.MethodPost, m.authManager.RequireAuthForAPI(func(res http.ResponseWriter, req *http.Request) {

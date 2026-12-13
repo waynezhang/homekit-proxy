@@ -79,15 +79,21 @@ func (r *AutomationRunner) sendNtfyNotification() {
 	}
 
 	slog.Info("[Automation] Sending ntfy notification", "name", r.Config.Name, "topic", r.NtfyTopic)
-	_, err := http.Post(
+	res, err := ntfyClient.Post(
 		fmt.Sprintf("https://ntfy.sh/%s", r.NtfyTopic),
 		"text/plain",
 		strings.NewReader(fmt.Sprintf("Automation %s executed", r.Config.Name)),
 	)
 	if err != nil {
 		slog.Error("[Automation] Failed to send ntfy notification", "name", r.Config.Name, "err", err)
+		return
 	}
+	res.Body.Close()
 }
+
+// The next run is scheduled only after the notification, so a request must
+// not be able to hang forever.
+var ntfyClient = &http.Client{Timeout: 10 * time.Second}
 
 func nextRunTime(cron string, offset int, ref time.Time) (time.Time, time.Time, error) {
 	next, err := cadence.Next(cron, ref)

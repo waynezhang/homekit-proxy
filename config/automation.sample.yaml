@@ -7,9 +7,13 @@ automations:
     # Optional: seconds cmd may run before it is killed. Defaults to 60.
     timeout: 120
     group: "General"
+    # Optional: whether the automation runs. Defaults to false; the web UI's
+    # switch sets it.
+    enabled: true
   - id: 5
     name: "Another automation work"
     cron: "* * * * *"
     cmd: "echo 'Running something other'"
     offset: 0
     group: "Other"
+    enabled: false
