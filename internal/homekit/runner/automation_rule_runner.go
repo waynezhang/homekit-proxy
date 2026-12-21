@@ -12,6 +12,7 @@ import (
 	"github.com/bradhe/cadence"
 	"github.com/waynezhang/homekit-proxy/internal/actionlog"
 	"github.com/waynezhang/homekit-proxy/internal/config"
+	ch "github.com/waynezhang/homekit-proxy/internal/homekit/characteristics"
 	"github.com/waynezhang/homekit-proxy/internal/utils"
 )
 
@@ -23,6 +24,25 @@ type AutomationRunner struct {
 	NextRun   time.Time
 	ActionLog *actionlog.ActionLog
 	NtfyTopic string
+	// Target is the characteristic Config.Accessory and Config.Characteristic
+	// name, nil when they name none.
+	Target *CharacteristicRunner
+}
+
+// Run carries out the automation once: sets its device, or runs its command.
+func (r *AutomationRunner) Run() error {
+	if r.Config.Accessory == 0 {
+		_, err := utils.Exec(r.Config.Cmd, time.Duration(r.Config.Timeout)*time.Second)
+		return err
+	}
+	if r.Target == nil {
+		return fmt.Errorf("accessory %d has no %s characteristic", r.Config.Accessory, r.Config.Characteristic)
+	}
+	v := ch.ParseValueFromCommandLine(r.Config.Value, r.Target.Config.Type)
+	if v == nil {
+		return fmt.Errorf("invalid value %q for %s", r.Config.Value, r.Target.Config.Type)
+	}
+	return r.Target.SetFromAPI(v)
 }
 
 func (r *AutomationRunner) Start(t time.Time, ctx context.Context) {
@@ -53,7 +73,7 @@ func (r *AutomationRunner) Start(t time.Time, ctx context.Context) {
 			if r.Config.Enabled {
 				slog.Info("[Automation] Running automation task", "name", r.Config.Name, "cmd", r.Config.Cmd)
 
-				_, err := utils.Exec(r.Config.Cmd, time.Duration(r.Config.Timeout)*time.Second)
+				err := r.Run()
 				r.LastRun = time.Now()
 				r.LastError = err
 				result := "success"

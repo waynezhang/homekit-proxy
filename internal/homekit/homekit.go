@@ -136,7 +136,7 @@ func newManager(cfgDir string, dbPath string, actionLog *actionlog.ActionLog, au
 		return nil, err
 	}
 	root := parseConfig(&cfg, actionLog)
-	automations := automationRunnersFromConfig(cfg.Automations, &cfg.Ntfy, actionLog)
+	automations := automationRunnersFromConfig(cfg.Automations, root.runners, &cfg.Ntfy, actionLog)
 
 	var w = slog.Info
 	w("[Config] Bridge: ", "name", root.b.Name())
@@ -250,7 +250,7 @@ func (m *HMManager) runAutomation(id int) error {
 	for _, r := range m.automations {
 		if r.Config.Id == id {
 			slog.Info("[Automation] Running automation", "id", id)
-			_, err := utils.Exec(r.Config.Cmd, time.Duration(r.Config.Timeout)*time.Second)
+			err := r.Run()
 			r.LastRun = time.Now()
 			r.LastError = err
 			return err

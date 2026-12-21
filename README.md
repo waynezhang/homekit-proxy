@@ -6,7 +6,7 @@ HomeKit Proxy is a lightweight, self-hosted bridge that exposes your shell comma
 
 *   **HomeKit Bridge:** Exposes shell commands as HomeKit accessories.
 *   **Device Configuration:** Configure devices and their characteristics using a simple YAML file (`device.yaml`).
-*   **Automations:** Schedule shell commands to run at specific times using cron expressions (`automation.yaml`).
+*   **Automations:** Schedule shell commands, or set a device, at specific times using cron expressions (`automation.yaml`).
 *   **Web UI:** A simple web interface to view the status of your accessories and automations, and to manually trigger automations.
 *   **Action Log:** Logs all actions to a SQLite database for auditing and debugging.
 *   **Configuration Hot-Reload:** Automatically reloads the server when configuration files are changed.

@@ -48,6 +48,7 @@ func parseConfig(cfg *config.Config, actionLog *actionlog.ActionLog) *rootBridge
 				name := ac.Name + " - " + cc.Type
 				runner := runner.NewCharacteristicRunner(name, ac.Area, ac.Icon, &cc, c, actionLog)
 				runner.Id = nextId
+				runner.AccessoryId = ac.Id
 				nextId++
 				runners = append(runners, runner)
 			}
@@ -70,12 +71,19 @@ func accessoryFromConfig(ac *config.AccessoriesConfig) *accessory.A {
 	)
 }
 
-func automationRunnersFromConfig(cs []*config.AutomationConfig, ntfyConfig *config.NtfyConfig, actionLog *actionlog.ActionLog) []*runner.AutomationRunner {
+func automationRunnersFromConfig(cs []*config.AutomationConfig, chars []*runner.CharacteristicRunner, ntfyConfig *config.NtfyConfig, actionLog *actionlog.ActionLog) []*runner.AutomationRunner {
 	runners := []*runner.AutomationRunner{}
 
 	for _, a := range cs {
 		r := runner.AutomationRunner{Config: a, ActionLog: actionLog, NtfyTopic: ntfyConfig.Topic}
 		r.Config.Enabled = a.Enabled
+		if a.Accessory != 0 {
+			// A missing device fails each run, with the reason, rather than
+			// rejecting the config: removing a device must not block reloads.
+			if r.Target = findCharacteristic(chars, a.Accessory, a.Characteristic); r.Target == nil {
+				slog.Error("[Automation] Device not found", "id", a.Id, "accessory", a.Accessory, "characteristic", a.Characteristic)
+			}
+		}
 		// The last run is otherwise kept only in memory, so after a restart a
 		// daily automation would show "Never" until it next ran.
 		if at, ok, found, err := actionLog.LastAutomationRun(a.Id); err != nil {
@@ -90,4 +98,15 @@ func automationRunnersFromConfig(cs []*config.AutomationConfig, ntfyConfig *conf
 	}
 
 	return runners
+}
+
+// findCharacteristic returns the characteristic of type typ of the accessory
+// with id accessory, or nil.
+func findCharacteristic(chars []*runner.CharacteristicRunner, accessory int, typ string) *runner.CharacteristicRunner {
+	for _, c := range chars {
+		if c.AccessoryId == accessory && c.Config.Type == typ {
+			return c
+		}
+	}
+	return nil
 }

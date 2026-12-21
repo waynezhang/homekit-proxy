@@ -15,13 +15,14 @@ import (
 )
 
 type CharacteristicRunner struct {
-	Id        int
-	Name      string
-	Area      string
-	Icon      string
-	Config    *config.CharacteristicsConfig
-	C         *characteristic.C
-	ActionLog *actionlog.ActionLog
+	Id          int
+	AccessoryId int
+	Name        string
+	Area        string
+	Icon        string
+	Config      *config.CharacteristicsConfig
+	C           *characteristic.C
+	ActionLog   *actionlog.ActionLog
 
 	mu        sync.Mutex // guards lastValue: the poller writes it while API requests read it
 	lastValue any

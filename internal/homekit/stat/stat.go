@@ -13,18 +13,23 @@ type AutomationStat struct {
 	NextRun   time.Time `json:"next_run"`
 	Enabled   bool      `json:"enabled"`
 	Group     string    `json:"group"`
+	// Set instead of Cmd when the automation sets a device.
+	Accessory      int    `json:"accessory,omitempty"`
+	Characteristic string `json:"characteristic,omitempty"`
+	Value          string `json:"value,omitempty"`
 }
 
 type CharacteristicsStat struct {
-	Id    int    `json:"id"`
-	Name  string `json:"name"`
-	Type  string `json:"type"`
-	Value string `json:"value"`
-	Min   string `json:"min"`
-	Max   string `json:"max"`
-	Step  string `json:"step"`
-	Area  string `json:"area"`
-	Icon  string `json:"icon"`
+	Id          int    `json:"id"`
+	AccessoryId int    `json:"accessory_id"`
+	Name        string `json:"name"`
+	Type        string `json:"type"`
+	Value       string `json:"value"`
+	Min         string `json:"min"`
+	Max         string `json:"max"`
+	Step        string `json:"step"`
+	Area        string `json:"area"`
+	Icon        string `json:"icon"`
 }
 
 type Stat struct {

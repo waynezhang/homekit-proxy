@@ -17,3 +17,15 @@ automations:
     offset: 0
     group: "Other"
     enabled: false
+  - id: 6
+    name: "Television off at night"
+    cron: "0 1 * * *"
+    # Instead of cmd: set a device. accessory is an accessory id from
+    # device.yaml, characteristic one of its types, and value a value its set
+    # command takes. HomeKit and the web UI see the change at once.
+    accessory: 100002
+    characteristic: "On"
+    value: "false"
+    offset: 0
+    group: "Other"
+    enabled: false

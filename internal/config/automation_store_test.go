@@ -282,3 +282,46 @@ func TestMigrateEnabledRunsOnce(t *testing.T) {
 		t.Errorf("second migration changed the file: %d, %v", n, err)
 	}
 }
+
+// Switching an automation between a command and a device leaves only the
+// keys of the new action, so the file never holds both.
+func TestSwitchBetweenCommandAndDevice(t *testing.T) {
+	dir := writeSample(t, sampleAutomations)
+
+	in := valid()
+	in.Cmd, in.Accessory, in.Characteristic, in.Value = "", 100006, "On", "false"
+	if err := UpdateAutomation(dir, 1, in); err != nil {
+		t.Fatal(err)
+	}
+	a := parse(t, dir)[0]
+	if a.Cmd != "" || a.Accessory != 100006 || a.Characteristic != "On" || a.Value != "false" {
+		t.Errorf("device automation = %+v", *a)
+	}
+
+	if err := UpdateAutomation(dir, 1, valid()); err != nil {
+		t.Fatal(err)
+	}
+	a = parse(t, dir)[0]
+	if a.Cmd != "echo night" || a.Accessory != 0 || a.Characteristic != "" || a.Value != "" {
+		t.Errorf("command automation = %+v", *a)
+	}
+	if raw, _ := os.ReadFile(AutomationFilePath(dir)); strings.Contains(string(raw), "accessory") {
+		t.Errorf("device keys left behind:\n%s", raw)
+	}
+}
+
+func TestDeviceValidation(t *testing.T) {
+	for name, mod := range map[string]func(*AutomationInput){
+		"both":         func(in *AutomationInput) { in.Accessory, in.Characteristic, in.Value = 1, "On", "true" },
+		"neither":      func(in *AutomationInput) { in.Cmd = "" },
+		"no value":     func(in *AutomationInput) { in.Cmd, in.Accessory, in.Characteristic = "", 1, "On" },
+		"no char type": func(in *AutomationInput) { in.Cmd, in.Accessory, in.Value = "", 1, "true" },
+	} {
+		in := valid()
+		mod(&in)
+		var verr *ValidationError
+		if err := in.Normalize(); !errors.As(err, &verr) {
+			t.Errorf("%s: err = %v, want a validation error", name, err)
+		}
+	}
+}

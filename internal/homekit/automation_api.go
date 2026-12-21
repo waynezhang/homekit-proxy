@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/waynezhang/homekit-proxy/internal/config"
+	"github.com/waynezhang/homekit-proxy/internal/homekit/characteristics"
 )
 
 // Create, update and delete automations. Each writes automation.yaml; the
@@ -20,7 +21,7 @@ func handleAutomationEdit(m *HMManager) {
 
 	mux.HandleFunc("/s/a", allowMethod(http.MethodPost, m.authManager.RequireAuthForAPI(func(res http.ResponseWriter, req *http.Request) {
 		in, ok := decodeAutomationInput(res, req)
-		if !ok {
+		if !ok || !m.checkTarget(res, in) {
 			return
 		}
 
@@ -40,7 +41,7 @@ func handleAutomationEdit(m *HMManager) {
 			return
 		}
 		in, ok := decodeAutomationInput(res, req)
-		if !ok {
+		if !ok || !m.checkTarget(res, in) {
 			return
 		}
 
@@ -107,6 +108,26 @@ func decodeAutomationInput(res http.ResponseWriter, req *http.Request) (config.A
 		return in, false
 	}
 	return in, true
+}
+
+// checkTarget checks that the device an automation sets exists and takes the
+// value. The config package cannot: it does not know the devices.
+func (m *HMManager) checkTarget(res http.ResponseWriter, in config.AutomationInput) bool {
+	if in.Accessory == 0 {
+		return true
+	}
+	c := findCharacteristic(m.root.runners, in.Accessory, strings.TrimSpace(in.Characteristic))
+	switch {
+	case c == nil:
+		writeJSONError(res, http.StatusBadRequest, "device not found")
+	case c.Config.Set == "":
+		writeJSONError(res, http.StatusBadRequest, "this device has no set command")
+	case characteristics.ParseValueFromCommandLine(strings.TrimSpace(in.Value), c.Config.Type) == nil:
+		writeJSONError(res, http.StatusBadRequest, "invalid value for "+c.Config.Type)
+	default:
+		return true
+	}
+	return false
 }
 
 func writeAutomationError(res http.ResponseWriter, err error) {

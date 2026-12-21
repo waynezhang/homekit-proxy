@@ -368,7 +368,11 @@
                                     <p class="text-sm font-medium text-red-600 dark:text-red-400">Last run failed</p>
                                     <p class="text-xs text-red-700 dark:text-red-300 break-words">{{ sheetAutomation.last_error }}</p>
                                 </div>
-                                <div class="px-4 py-3">
+                                <div v-if="sheetAutomation.accessory" class="flex items-center justify-between gap-3 px-4 py-3">
+                                    <span class="text-sm font-medium text-gray-900 dark:text-gray-100">Action</span>
+                                    <span class="text-sm text-gray-600 dark:text-gray-300 text-right">{{ describeTarget(sheetAutomation) }}</span>
+                                </div>
+                                <div v-else class="px-4 py-3">
                                     <p class="text-sm font-medium text-gray-900 dark:text-gray-100">Command</p>
                                     <code class="block mt-1 text-xs font-mono text-gray-600 dark:text-gray-300 break-all">{{ sheetAutomation.cmd }}</code>
                                 </div>
@@ -406,7 +410,7 @@
             >
                 <form
                     @submit.prevent="saveAutomation()"
-                    class="w-full sm:max-w-lg bg-white dark:bg-gray-800 rounded-t-3xl sm:rounded-3xl shadow-xl p-5 space-y-4 max-h-[90vh] overflow-y-auto"
+                    class="w-full sm:max-w-2xl bg-white dark:bg-gray-800 rounded-t-3xl sm:rounded-3xl shadow-xl p-5 space-y-4 max-h-[90vh] overflow-y-auto"
                     style="padding-bottom: calc(1.25rem + env(safe-area-inset-bottom))"
                 >
                     <h3 class="text-lg font-semibold text-gray-900 dark:text-gray-50">
@@ -420,13 +424,13 @@
                     <label class="block">
                         <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Name</span>
                         <input v-model="editor.form.name" required maxlength="100" type="text"
-                            class="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm">
+                            class="mt-1 block w-full rounded-md border px-3 py-2 border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm">
                     </label>
 
                     <label class="block">
                         <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Group</span>
                         <input v-model="editor.form.group" maxlength="100" type="text" list="automation-groups"
-                            class="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm">
+                            class="mt-1 block w-full rounded-md border px-3 py-2 border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm">
                         <datalist id="automation-groups">
                             <option v-for="g in automationGroups" :key="g" :value="g"></option>
                         </datalist>
@@ -436,7 +440,7 @@
                         <label class="block sm:col-span-2">
                             <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Schedule</span>
                             <input v-model="editor.form.cron" required type="text" placeholder="0 7 * * *"
-                                class="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm font-mono">
+                                class="mt-1 block w-full rounded-md border px-3 py-2 border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm font-mono">
                             <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">5-field cron (minute hour day month weekday), or <code>@daily</code>, <code>@hourly</code>, <code>@every 90m</code></span>
                         </label>
                         <div v-if="editor.form.cron.trim()" class="sm:col-span-3 -mt-2 rounded-md p-3 text-xs" aria-live="polite"
@@ -454,15 +458,52 @@
                         <label class="block">
                             <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Random offset (s)</span>
                             <input v-model.number="editor.form.offset" type="number" min="0" max="86400" step="1"
-                                class="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm">
+                                class="mt-1 block w-full rounded-md border px-3 py-2 border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm">
                             <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Each run moves by a random amount, up to this many seconds earlier or later. 0 runs on time.</span>
                         </label>
                     </div>
 
-                    <label class="block">
+                    <div>
+                        <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Action</span>
+                        <div class="mt-1 flex rounded-xl bg-gray-100 dark:bg-gray-700 p-0.5" role="radiogroup">
+                            <button v-for="k in [['device', 'Set a device'], ['cmd', 'Run a command']]" :key="k[0]" type="button"
+                                role="radio" :aria-checked="editor.form.kind === k[0]" @click="editor.form.kind = k[0]"
+                                :class="editor.form.kind === k[0] ? 'bg-white dark:bg-gray-500 shadow-sm text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-300'"
+                                class="flex-1 px-3 py-1.5 rounded-[10px] text-sm font-medium">{{ k[1] }}</button>
+                        </div>
+                    </div>
+
+                    <div v-if="editor.form.kind === 'device'" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <label class="block">
+                            <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Device</span>
+                            <select v-model.number="editor.form.accessory" @change="pickCharacteristic()" required
+                                class="mt-1 block w-full rounded-md border px-3 py-2 border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm">
+                                <option v-for="d in settableDevices" :key="d.id" :value="d.id">{{ d.name }}</option>
+                            </select>
+                        </label>
+                        <label class="block">
+                            <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Characteristic</span>
+                            <select v-model="editor.form.characteristic" @change="pickValue()" required
+                                class="mt-1 block w-full rounded-md border px-3 py-2 border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm">
+                                <option v-for="c in editorDevice ? editorDevice.chars : []" :key="c.type" :value="c.type">{{ typeLabel(c.type) }}</option>
+                            </select>
+                        </label>
+                        <label class="block">
+                            <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Value</span>
+                            <input v-if="editorTarget && isRangeType(editorTarget.type)" v-model="editor.form.value" required type="number"
+                                :min="editorTarget.min" :max="editorTarget.max" :step="editorTarget.step || 'any'"
+                                class="mt-1 block w-full rounded-md border px-3 py-2 border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm">
+                            <select v-else v-model="editor.form.value" required
+                                class="mt-1 block w-full rounded-md border px-3 py-2 border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm">
+                                <option v-for="o in editorTarget ? valueOptions(editorTarget.type) : []" :key="o.value" :value="o.value">{{ o.label }}</option>
+                            </select>
+                        </label>
+                    </div>
+
+                    <label v-else class="block">
                         <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Command</span>
                         <textarea v-model="editor.form.cmd" required rows="4" maxlength="4096" spellcheck="false"
-                            class="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-xs font-mono"></textarea>
+                            class="mt-1 block w-full rounded-md border px-3 py-2 border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-xs font-mono"></textarea>
                         <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Run with <code>sh -c</code> on the server.</span>
                     </label>
 
@@ -657,7 +698,7 @@
                         id: null,
                         saving: false,
                         error: '',
-                        form: { name: '', group: '', cron: '', offset: 0, cmd: '' }
+                        form: {}
                     },
                     // Live preview of editor.form.cron. valid: null while checking.
                     cronPreview: { valid: null, error: '', description: '', next: [] },
@@ -723,6 +764,23 @@
                     return areaGroups;
                 },
                 
+                // Accessories with something an automation can set, by accessory id.
+                settableDevices() {
+                    const byId = {};
+                    for (const c of this.data.characteristics) {
+                        if (this.isReadOnly(c.type)) continue;
+                        const d = byId[c.accessory_id] ||= { id: c.accessory_id, name: c.name.split(' - ')[0], chars: [] };
+                        d.chars.push(c);
+                    }
+                    return Object.values(byId).sort((a, b) => a.name.localeCompare(b.name));
+                },
+                editorDevice() {
+                    return this.settableDevices.find(d => d.id === this.editor.form.accessory) || null;
+                },
+                editorTarget() {
+                    return this.editorDevice ? this.editorDevice.chars.find(c => c.type === this.editor.form.characteristic) || null : null;
+                },
+
                 automationGroups() {
                     return [...new Set(this.data.automations.map(a => a.group).filter(Boolean))].sort();
                 },
@@ -1046,11 +1104,50 @@
                 openAutomationEditor(automation = null) {
                     this.editor.id = automation ? automation.id : null;
                     this.editor.form = automation
-                        ? { name: automation.name, group: automation.group, cron: automation.cron, offset: automation.tolerance, cmd: automation.cmd }
-                        : { name: '', group: '', cron: '', offset: 0, cmd: '' };
+                        ? {
+                            name: automation.name, group: automation.group, cron: automation.cron, offset: automation.tolerance,
+                            kind: automation.accessory ? 'device' : 'cmd', cmd: automation.cmd,
+                            accessory: automation.accessory || null, characteristic: automation.characteristic || '', value: automation.value || ''
+                        }
+                        : { name: '', group: '', cron: '', offset: 0, kind: 'device', cmd: '', accessory: null, characteristic: '', value: '' };
+                    if (!this.editor.form.accessory && this.settableDevices.length) {
+                        this.editor.form.accessory = this.settableDevices[0].id;
+                        this.pickCharacteristic();
+                    }
                     this.editor.error = '';
                     this.editor.saving = false;
                     this.editor.open = true;
+                },
+
+                // After the device changes: its first characteristic, unless it has the current one.
+                pickCharacteristic() {
+                    const d = this.editorDevice;
+                    if (d && !d.chars.some(c => c.type === this.editor.form.characteristic)) {
+                        this.editor.form.characteristic = d.chars[0].type;
+                    }
+                    this.pickValue();
+                },
+                // After the characteristic changes: the device's current value, or the first option.
+                pickValue() {
+                    const t = this.editorTarget;
+                    if (!t) return;
+                    const options = this.valueOptions(t.type);
+                    if (options.length) {
+                        if (!options.some(o => o.value === this.editor.form.value)) this.editor.form.value = options[0].value;
+                    } else if (this.editor.form.value === '' || Number.isNaN(parseFloat(this.editor.form.value))) {
+                        this.editor.form.value = t.value !== '' ? String(Math.round(parseFloat(t.value))) : t.min;
+                    }
+                },
+                valueOptions(type) {
+                    return this.isBooleanType(type)
+                        ? this.getBooleanOptions(type)
+                        : this.getDropdownOptions(type).map(o => ({ value: o, label: this.optionLabel(o) }));
+                },
+                // "TV · Power → On"
+                describeTarget(a) {
+                    const d = this.settableDevices.find(d => d.id === a.accessory);
+                    const option = this.valueOptions(a.characteristic).find(o => o.value === a.value);
+                    return `${d ? d.name : 'Accessory ' + a.accessory} · ${this.typeLabel(a.characteristic)} → ${option ? option.label : a.value}`;
                 },
 
                 closeAutomationEditor() {
@@ -1062,7 +1159,11 @@
                 async saveAutomation() {
                     const isNew = this.editor.id === null;
                     const url = isNew ? '/s/a' : `/s/a/${this.editor.id}/update`;
-                    const form = { ...this.editor.form, offset: Number(this.editor.form.offset) || 0 };
+                    const { kind, ...f } = this.editor.form;
+                    // Send only the chosen action: the server rejects both at once.
+                    const form = kind === 'device'
+                        ? { ...f, cmd: '', value: String(f.value), offset: Number(f.offset) || 0 }
+                        : { ...f, accessory: 0, characteristic: '', value: '', offset: Number(f.offset) || 0 };
 
                     this.editor.saving = true;
                     this.editor.error = '';

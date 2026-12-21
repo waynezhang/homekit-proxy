@@ -52,13 +52,19 @@ type CharacteristicsConfig struct {
 }
 
 type AutomationConfig struct {
-	Name    string
-	Cron    string
-	Cmd     string
-	Offset  int
-	Enabled bool
-	Id      int
-	Group   string
+	Name string
+	Cron string
+	Cmd  string
+	// Accessory, Characteristic and Value set a device instead of running Cmd:
+	// Value, in the form the device's set command takes, is written to the
+	// accessory's characteristic of that type.
+	Accessory      int
+	Characteristic string
+	Value          string
+	Offset         int
+	Enabled        bool
+	Id             int
+	Group          string
 	// Timeout is how many seconds cmd may run before it is killed. Zero means
 	// utils.DefaultTimeout.
 	Timeout int

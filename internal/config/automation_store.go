@@ -42,6 +42,11 @@ type AutomationInput struct {
 	Cmd    string `json:"cmd"`
 	Offset int    `json:"offset"`
 	Group  string `json:"group"`
+	// A device to set instead of running Cmd. The caller checks that the
+	// device exists and takes the value: this package does not know devices.
+	Accessory      int    `json:"accessory"`
+	Characteristic string `json:"characteristic"`
+	Value          string `json:"value"`
 }
 
 // ValidationError is a problem with the user's input, as opposed to a failure
@@ -60,6 +65,8 @@ func (in *AutomationInput) Normalize() error {
 	in.Cron = strings.TrimSpace(in.Cron)
 	in.Cmd = strings.TrimSpace(in.Cmd)
 	in.Group = strings.TrimSpace(in.Group)
+	in.Characteristic = strings.TrimSpace(in.Characteristic)
+	in.Value = strings.TrimSpace(in.Value)
 
 	switch {
 	case in.Name == "":
@@ -68,8 +75,14 @@ func (in *AutomationInput) Normalize() error {
 		return invalid("name must be a single line of at most %d characters", maxNameLen)
 	case len(in.Group) > maxNameLen || strings.ContainsAny(in.Group, "\r\n"):
 		return invalid("group must be a single line of at most %d characters", maxNameLen)
-	case in.Cmd == "":
-		return invalid("cmd is required")
+	case in.Accessory != 0 && in.Cmd != "":
+		return invalid("set either cmd or a device, not both")
+	case in.Accessory != 0 && (in.Characteristic == "" || in.Value == ""):
+		return invalid("a device action needs a characteristic and a value")
+	case in.Accessory != 0 && (len(in.Characteristic) > maxNameLen || len(in.Value) > maxNameLen):
+		return invalid("characteristic and value must be at most %d characters", maxNameLen)
+	case in.Accessory == 0 && in.Cmd == "":
+		return invalid("cmd or a device is required")
 	case len(in.Cmd) > maxCmdLen:
 		return invalid("cmd must be at most %d characters", maxCmdLen)
 	case in.Offset < 0 || in.Offset > maxOffsetSec:
@@ -314,7 +327,17 @@ func mappingValue(m *yaml.Node, key string) *yaml.Node {
 func setFields(item *yaml.Node, in AutomationInput) {
 	setString(item, "name", in.Name)
 	setString(item, "cron", in.Cron)
-	setString(item, "cmd", in.Cmd)
+	if in.Accessory != 0 {
+		deleteKey(item, "cmd")
+		setInt(item, "accessory", in.Accessory)
+		setString(item, "characteristic", in.Characteristic)
+		setString(item, "value", in.Value)
+	} else {
+		setString(item, "cmd", in.Cmd)
+		deleteKey(item, "accessory")
+		deleteKey(item, "characteristic")
+		deleteKey(item, "value")
+	}
 	setInt(item, "offset", in.Offset)
 	setString(item, "group", in.Group)
 }
@@ -331,6 +354,15 @@ func setBool(m *yaml.Node, key string, value bool) {
 
 func setInt(m *yaml.Node, key string, value int) {
 	setScalar(m, key, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.Itoa(value)})
+}
+
+func deleteKey(m *yaml.Node, key string) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if strings.EqualFold(m.Content[i].Value, key) {
+			m.Content = append(m.Content[:i], m.Content[i+2:]...)
+			return
+		}
+	}
 }
 
 // setScalar replaces the value of key in place, keeping its comments, or

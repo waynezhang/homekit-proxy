@@ -180,8 +180,9 @@ func (m *HMManager) getAllStat() stat.Stat {
 	csts := []*stat.CharacteristicsStat{}
 	for _, r := range m.root.runners {
 		cst := stat.CharacteristicsStat{
-			Id:    r.Id,
-			Name:  r.Name,
+			Id:          r.Id,
+			AccessoryId: r.AccessoryId,
+			Name:        r.Name,
 			Type:  r.Config.Type,
 			Value: characteristics.ConvertValueToCommandLine(r.GetLastValue(), r.Config.Type),
 			Min:   utils.NumberToString(r.C.MinVal),
@@ -207,6 +208,10 @@ func (m *HMManager) getAllStat() stat.Stat {
 			NextRun:   time.Time{},
 			Enabled:   a.Config.Enabled,
 			Group:     a.Config.Group,
+
+			Accessory:      a.Config.Accessory,
+			Characteristic: a.Config.Characteristic,
+			Value:          a.Config.Value,
 		}
 		if a.Config.Enabled {
 			ast.NextRun = a.NextRun
