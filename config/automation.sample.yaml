@@ -32,8 +32,10 @@ automations:
   - id: 7
     name: "Heat the living room"
     cron: "0 7 * * *"
-    # Instead of characteristic and value: set several at once, with the
-    # accessory's setall command.
+    # Instead of characteristic and value: set several at once. With the
+    # accessory's setall command, keyed by its placeholders, all in one call;
+    # without one, keyed by characteristic type, each with its own set command
+    # (leave out what should stay as it is).
     accessory: 100004
     values:
       Temperature: "24"

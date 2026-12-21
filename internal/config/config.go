@@ -112,8 +112,9 @@ type AutomationConfig struct {
 	Accessory      int
 	Characteristic string
 	Value          string
-	// Values, by placeholder, set the accessory with its SetAll command in
-	// place of Characteristic and Value.
+	// Values set several characteristics in place of Characteristic and
+	// Value: by placeholder with the accessory's SetAll command in one call, or
+	// by characteristic type with each one's Set command.
 	Values  map[string]string
 	Offset  int
 	Enabled bool

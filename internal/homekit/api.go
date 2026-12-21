@@ -222,8 +222,10 @@ func (m *HMManager) getAllStat() stat.Stat {
 	st.Automations = asts
 
 	st.Accessories = []*stat.AccessoryStat{}
-	for id, sa := range m.root.setAlls {
-		st.Accessories = append(st.Accessories, &stat.AccessoryStat{Id: id, SetAll: config.SetAllPlaceholders(sa.Cmd)})
+	for id, d := range m.root.devices {
+		if d.SetAll != "" {
+			st.Accessories = append(st.Accessories, &stat.AccessoryStat{Id: id, SetAll: d.Fields()})
+		}
 	}
 	return st
 }

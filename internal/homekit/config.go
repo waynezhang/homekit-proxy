@@ -17,7 +17,7 @@ type rootBridge struct {
 	b           *accessory.Bridge
 	accessories []*accessory.A
 	runners     []*runner.CharacteristicRunner
-	setAlls     map[int]*runner.SetAll // by accessory id
+	devices     map[int]*runner.Device // by accessory id
 }
 
 func parseConfig(cfg *config.Config, actionLog *actionlog.ActionLog) *rootBridge {
@@ -28,7 +28,7 @@ func parseConfig(cfg *config.Config, actionLog *actionlog.ActionLog) *rootBridge
 
 	accessories := []*accessory.A{}
 	runners := []*runner.CharacteristicRunner{}
-	setAlls := map[int]*runner.SetAll{}
+	devices := map[int]*runner.Device{}
 	nextId := 1
 	for _, ac := range cfg.Accessories {
 		a := accessoryFromConfig(ac)
@@ -57,16 +57,14 @@ func parseConfig(cfg *config.Config, actionLog *actionlog.ActionLog) *rootBridge
 				runners = append(runners, runner)
 			}
 		}
-		if ac.SetAll != "" {
-			setAlls[ac.Id] = &runner.SetAll{Cmd: ac.SetAll, Chars: runners[first:len(runners):len(runners)]}
-		}
+		devices[ac.Id] = &runner.Device{SetAll: ac.SetAll, Chars: runners[first:len(runners):len(runners)]}
 	}
 
 	return &rootBridge{
 		b:           bridge,
 		accessories: accessories,
 		runners:     runners,
-		setAlls:     setAlls,
+		devices:     devices,
 	}
 }
 
@@ -88,10 +86,10 @@ func automationRunnersFromConfig(cs []*config.AutomationConfig, root *rootBridge
 		// A missing device fails each run, with the reason, rather than
 		// rejecting the config: removing a device must not block reloads.
 		if len(a.Values) > 0 {
-			if r.SetAll = root.setAlls[a.Accessory]; r.SetAll == nil {
-				slog.Error("[Automation] Device has no setall command", "id", a.Id, "accessory", a.Accessory)
+			if r.Device = root.devices[a.Accessory]; r.Device == nil {
+				slog.Error("[Automation] Device not found", "id", a.Id, "accessory", a.Accessory)
 			} else {
-				a.Values = canonicalValues(a.Values, config.SetAllPlaceholders(r.SetAll.Cmd))
+				a.Values = canonicalValues(a.Values, r.Device.Fields())
 			}
 		} else if a.Accessory != 0 {
 			if r.Target = findCharacteristic(root.runners, a.Accessory, a.Characteristic); r.Target == nil {
@@ -114,7 +112,7 @@ func automationRunnersFromConfig(cs []*config.AutomationConfig, root *rootBridge
 	return runners
 }
 
-// canonicalValues renames the keys of values to the placeholder names they
+// canonicalValues renames the keys of values to the field names they
 // match: viper lowercases map keys, and the web UI needs the real names.
 func canonicalValues(values map[string]string, names []string) map[string]string {
 	out := make(map[string]string, len(values))

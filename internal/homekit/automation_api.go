@@ -117,12 +117,12 @@ func (m *HMManager) checkTarget(res http.ResponseWriter, in config.AutomationInp
 		return true
 	}
 	if len(in.Values) > 0 {
-		sa := m.root.setAlls[in.Accessory]
-		if sa == nil {
-			writeJSONError(res, http.StatusBadRequest, "this device has no setall command")
+		d := m.root.devices[in.Accessory]
+		if d == nil {
+			writeJSONError(res, http.StatusBadRequest, "device not found")
 			return false
 		}
-		if _, _, err := sa.Build(in.Values); err != nil {
+		if err := d.Check(in.Values); err != nil {
 			writeJSONError(res, http.StatusBadRequest, err.Error())
 			return false
 		}

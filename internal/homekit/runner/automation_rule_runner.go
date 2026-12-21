@@ -27,8 +27,8 @@ type AutomationRunner struct {
 	// Target is the characteristic Config.Accessory and Config.Characteristic
 	// name, nil when they name none.
 	Target *CharacteristicRunner
-	// SetAll is the setall command of Config.Accessory, nil when it has none.
-	SetAll *SetAll
+	// Device is Config.Accessory, for Config.Values; nil when there is none.
+	Device *Device
 }
 
 // Run carries out the automation once: sets its device, or runs its command.
@@ -38,10 +38,10 @@ func (r *AutomationRunner) Run() error {
 		return err
 	}
 	if len(r.Config.Values) > 0 {
-		if r.SetAll == nil {
-			return fmt.Errorf("accessory %d has no setall command", r.Config.Accessory)
+		if r.Device == nil {
+			return fmt.Errorf("accessory %d not found", r.Config.Accessory)
 		}
-		return r.SetAll.Run(r.Config.Values, time.Duration(r.Config.Timeout)*time.Second)
+		return r.Device.Run(r.Config.Values, time.Duration(r.Config.Timeout)*time.Second)
 	}
 	if r.Target == nil {
 		return fmt.Errorf("accessory %d has no %s characteristic", r.Config.Accessory, r.Config.Characteristic)

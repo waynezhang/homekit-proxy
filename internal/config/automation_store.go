@@ -49,8 +49,9 @@ type AutomationInput struct {
 	Accessory      int    `json:"accessory"`
 	Characteristic string `json:"characteristic"`
 	Value          string `json:"value"`
-	// Values, by placeholder, set the device with its setall command instead
-	// of Characteristic and Value.
+	// Values set several of the device's characteristics instead of
+	// Characteristic and Value: by setall placeholder when it has a setall
+	// command, else by characteristic type.
 	Values map[string]string `json:"values"`
 }
 
@@ -76,7 +77,11 @@ func (in *AutomationInput) Normalize() error {
 		if len(k) > maxNameLen || len(v) > maxNameLen {
 			return invalid("values must be at most %d characters", maxNameLen)
 		}
-		in.Values[k] = strings.TrimSpace(v)
+		if v = strings.TrimSpace(v); v == "" {
+			delete(in.Values, k) // left unchanged
+		} else {
+			in.Values[k] = v
+		}
 	}
 
 	switch {
