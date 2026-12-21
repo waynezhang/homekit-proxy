@@ -325,3 +325,26 @@ func TestDeviceValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestValuesRoundTrip(t *testing.T) {
+	dir := writeSample(t, sampleAutomations)
+
+	in := valid()
+	in.Cmd, in.Accessory, in.Values = "", 400011, map[string]string{"Temperature": "28", "Active": "ActiveActive"}
+	if err := UpdateAutomation(dir, 1, in); err != nil {
+		t.Fatal(err)
+	}
+	a := parse(t, dir)[0]
+	// viper lowercases map keys; the server matches them case-insensitively.
+	if a.Cmd != "" || a.Accessory != 400011 || a.Values["temperature"] != "28" || a.Values["active"] != "ActiveActive" {
+		t.Errorf("automation = %+v", *a)
+	}
+
+	in.Values, in.Characteristic, in.Value = nil, "Active", "ActiveInactive"
+	if err := UpdateAutomation(dir, 1, in); err != nil {
+		t.Fatal(err)
+	}
+	if a := parse(t, dir)[0]; a.Values != nil || a.Value != "ActiveInactive" {
+		t.Errorf("after switching to one value: %+v", *a)
+	}
+}

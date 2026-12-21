@@ -57,6 +57,11 @@ accessories:
     typebyte: 21
     area: Living Room
     icon: air-conditioner
+    # Optional: one command that sets several characteristics at once, for
+    # automations. Each {Type} becomes the value for that characteristic type;
+    # {Temperature} is the target temperature, saved as the threshold of the
+    # {TargetHeaterCoolerState} mode (both thresholds in Auto).
+    setall: echo "Set all to" {Temperature} {TargetHeaterCoolerState} {RotationSpeed} {Active}
     services:
       - typestring: "BC"
         characteristics:

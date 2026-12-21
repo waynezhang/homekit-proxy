@@ -116,6 +116,18 @@ func (m *HMManager) checkTarget(res http.ResponseWriter, in config.AutomationInp
 	if in.Accessory == 0 {
 		return true
 	}
+	if len(in.Values) > 0 {
+		sa := m.root.setAlls[in.Accessory]
+		if sa == nil {
+			writeJSONError(res, http.StatusBadRequest, "this device has no setall command")
+			return false
+		}
+		if _, _, err := sa.Build(in.Values); err != nil {
+			writeJSONError(res, http.StatusBadRequest, err.Error())
+			return false
+		}
+		return true
+	}
 	c := findCharacteristic(m.root.runners, in.Accessory, strings.TrimSpace(in.Characteristic))
 	switch {
 	case c == nil:

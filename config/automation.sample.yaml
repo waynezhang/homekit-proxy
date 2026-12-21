@@ -29,3 +29,17 @@ automations:
     offset: 0
     group: "Other"
     enabled: false
+  - id: 7
+    name: "Heat the living room"
+    cron: "0 7 * * *"
+    # Instead of characteristic and value: set several at once, with the
+    # accessory's setall command.
+    accessory: 100004
+    values:
+      Temperature: "24"
+      TargetHeaterCoolerState: "TargetHeaterCoolerStateHeat"
+      RotationSpeed: "2"
+      Active: "ActiveActive"
+    offset: 0
+    group: "Other"
+    enabled: false

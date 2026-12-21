@@ -212,6 +212,7 @@ func (m *HMManager) getAllStat() stat.Stat {
 			Accessory:      a.Config.Accessory,
 			Characteristic: a.Config.Characteristic,
 			Value:          a.Config.Value,
+			Values:         a.Config.Values,
 		}
 		if a.Config.Enabled {
 			ast.NextRun = a.NextRun
@@ -219,5 +220,10 @@ func (m *HMManager) getAllStat() stat.Stat {
 		asts = append(asts, &ast)
 	}
 	st.Automations = asts
+
+	st.Accessories = []*stat.AccessoryStat{}
+	for id, sa := range m.root.setAlls {
+		st.Accessories = append(st.Accessories, &stat.AccessoryStat{Id: id, SetAll: config.SetAllPlaceholders(sa.Cmd)})
+	}
 	return st
 }

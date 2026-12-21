@@ -119,12 +119,17 @@ func (r *CharacteristicRunner) SetFromAPI(val any) error {
 	if err := r.RunSetter(param); err != nil {
 		return err
 	}
+	r.applied(val, param)
+	return nil
+}
+
+// applied makes val, already set on the device, the current value.
+func (r *CharacteristicRunner) applied(val any, param string) {
 	r.mu.Lock()
 	r.lastValue = val
 	r.mu.Unlock()
 	r.C.SetValueRequest(val, nil) // no request: HomeKit is told, the setter is not run again
 	r.ActionLog.LogAction(r.Name, r.Config.Type, param)
-	return nil
 }
 
 func (r *CharacteristicRunner) RunSetter(param string) error {

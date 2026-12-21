@@ -14,9 +14,16 @@ type AutomationStat struct {
 	Enabled   bool      `json:"enabled"`
 	Group     string    `json:"group"`
 	// Set instead of Cmd when the automation sets a device.
-	Accessory      int    `json:"accessory,omitempty"`
-	Characteristic string `json:"characteristic,omitempty"`
-	Value          string `json:"value,omitempty"`
+	Accessory      int               `json:"accessory,omitempty"`
+	Characteristic string            `json:"characteristic,omitempty"`
+	Value          string            `json:"value,omitempty"`
+	Values         map[string]string `json:"values,omitempty"`
+}
+
+// AccessoryStat lists the settings of an accessory's setall command.
+type AccessoryStat struct {
+	Id     int      `json:"id"`
+	SetAll []string `json:"setall"`
 }
 
 type CharacteristicsStat struct {
@@ -38,4 +45,5 @@ type Stat struct {
 	Name            string                 `json:"name"`
 	Characteristics []*CharacteristicsStat `json:"characteristics"`
 	Automations     []*AutomationStat      `json:"automations"`
+	Accessories     []*AccessoryStat       `json:"accessories"` // those with a setall command
 }

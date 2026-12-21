@@ -1,9 +1,12 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 
 	"github.com/spf13/viper"
 )
@@ -31,6 +34,54 @@ type AccessoriesConfig struct {
 	Area     string
 	Icon     string
 	Services []ServicesConfig
+	// SetAll sets several characteristics in one command. Each {Type} in it is
+	// replaced with the value for that characteristic type; {Temperature} with
+	// the target temperature, which goes to the threshold matching the
+	// {TargetHeaterCoolerState} value.
+	SetAll string
+}
+
+// TemperaturePlaceholder in SetAll is the target temperature.
+const TemperaturePlaceholder = "Temperature"
+
+var placeholderRe = regexp.MustCompile(`\{(\w+)\}`)
+
+// SetAllPlaceholders returns the placeholder names in a SetAll command, in
+// order and without repeats.
+func SetAllPlaceholders(cmd string) []string {
+	var names []string
+	for _, m := range placeholderRe.FindAllStringSubmatch(cmd, -1) {
+		if !slices.Contains(names, m[1]) {
+			names = append(names, m[1])
+		}
+	}
+	return names
+}
+
+// checkSetAll reports a SetAll that names something the accessory does not have.
+func (ac *AccessoriesConfig) checkSetAll() error {
+	names := SetAllPlaceholders(ac.SetAll)
+	if ac.SetAll != "" && len(names) == 0 {
+		return errors.New("setall has no {placeholder}")
+	}
+	for _, n := range names {
+		if n == TemperaturePlaceholder {
+			if !slices.Contains(names, "TargetHeaterCoolerState") {
+				return errors.New("setall: {Temperature} needs {TargetHeaterCoolerState}, to know which threshold it sets")
+			}
+			continue
+		}
+		found := false
+		for _, s := range ac.Services {
+			for _, c := range s.Characteristics {
+				found = found || c.Type == n
+			}
+		}
+		if !found {
+			return fmt.Errorf("setall: {%s} is not a characteristic of this accessory", n)
+		}
+	}
+	return nil
 }
 
 type ServicesConfig struct {
@@ -61,10 +112,13 @@ type AutomationConfig struct {
 	Accessory      int
 	Characteristic string
 	Value          string
-	Offset         int
-	Enabled        bool
-	Id             int
-	Group          string
+	// Values, by placeholder, set the accessory with its SetAll command in
+	// place of Characteristic and Value.
+	Values  map[string]string
+	Offset  int
+	Enabled bool
+	Id      int
+	Group   string
 	// Timeout is how many seconds cmd may run before it is killed. Zero means
 	// utils.DefaultTimeout.
 	Timeout int
@@ -91,6 +145,11 @@ func Load(configDir string) (Config, error) {
 		return config, fmt.Errorf("parse %s: %w", deviceFile, err)
 	}
 
+	for _, ac := range deviceConfig.Accessories {
+		if err := ac.checkSetAll(); err != nil {
+			return config, fmt.Errorf("parse %s: accessory %d: %w", deviceFile, ac.Id, err)
+		}
+	}
 	config.Bridge = deviceConfig.Bridge
 	config.Accessories = deviceConfig.Accessories
 

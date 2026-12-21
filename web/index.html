@@ -485,10 +485,11 @@
                             <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Characteristic</span>
                             <select v-model="editor.form.characteristic" @change="pickValue()" required
                                 class="mt-1 block w-full rounded-md border px-3 py-2 border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm">
+                                <option v-if="editorDevice && editorDevice.setall.length" value="*">All settings</option>
                                 <option v-for="c in editorDevice ? editorDevice.chars : []" :key="c.type" :value="c.type">{{ typeLabel(c.type) }}</option>
                             </select>
                         </label>
-                        <label class="block">
+                        <label v-if="editor.form.characteristic !== '*'" class="block">
                             <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Value</span>
                             <input v-if="editorTarget && isRangeType(editorTarget.type)" v-model="editor.form.value" required type="number"
                                 :min="editorTarget.min" :max="editorTarget.max" :step="editorTarget.step || 'any'"
@@ -500,7 +501,22 @@
                         </label>
                     </div>
 
-                    <label v-else class="block">
+                    <div v-if="editor.form.kind === 'device' && editor.form.characteristic === '*' && editorDevice" class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                        <label v-for="f in editorDevice.setall" :key="f" class="block">
+                            <span class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ typeLabel(f) }}</span>
+                            <template v-if="fieldChar(f)">
+                                <input v-if="isRangeType(fieldChar(f).type)" v-model="editor.form.values[f]" required type="number"
+                                    :min="fieldChar(f).min" :max="fieldChar(f).max" :step="fieldChar(f).step || 'any'"
+                                    class="mt-1 block w-full rounded-md border px-3 py-2 border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm">
+                                <select v-else v-model="editor.form.values[f]" required
+                                    class="mt-1 block w-full rounded-md border px-3 py-2 border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm">
+                                    <option v-for="o in valueOptions(fieldChar(f).type)" :key="o.value" :value="o.value">{{ o.label }}</option>
+                                </select>
+                            </template>
+                        </label>
+                    </div>
+
+                    <label v-if="editor.form.kind !== 'device'" class="block">
                         <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Command</span>
                         <textarea v-model="editor.form.cmd" required rows="4" maxlength="4096" spellcheck="false"
                             class="mt-1 block w-full rounded-md border px-3 py-2 border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-xs font-mono"></textarea>
@@ -679,7 +695,8 @@
                         now: '',
                         name: '',
                         characteristics: [],
-                        automations: []
+                        automations: [],
+                        accessories: []
                     },
                     actionLogs: [],
                     entityIdFilter: '',
@@ -769,7 +786,10 @@
                     const byId = {};
                     for (const c of this.data.characteristics) {
                         if (this.isReadOnly(c.type)) continue;
-                        const d = byId[c.accessory_id] ||= { id: c.accessory_id, name: c.name.split(' - ')[0], chars: [] };
+                        const d = byId[c.accessory_id] ||= {
+                            id: c.accessory_id, name: c.name.split(' - ')[0], chars: [],
+                            setall: ((this.data.accessories || []).find(a => a.id === c.accessory_id) || {}).setall || []
+                        };
                         d.chars.push(c);
                     }
                     return Object.values(byId).sort((a, b) => a.name.localeCompare(b.name));
@@ -1107,9 +1127,10 @@
                         ? {
                             name: automation.name, group: automation.group, cron: automation.cron, offset: automation.tolerance,
                             kind: automation.accessory ? 'device' : 'cmd', cmd: automation.cmd,
-                            accessory: automation.accessory || null, characteristic: automation.characteristic || '', value: automation.value || ''
+                            accessory: automation.accessory || null, characteristic: automation.values ? '*' : (automation.characteristic || ''),
+                            value: automation.value || '', values: { ...automation.values }
                         }
-                        : { name: '', group: '', cron: '', offset: 0, kind: 'device', cmd: '', accessory: null, characteristic: '', value: '' };
+                        : { name: '', group: '', cron: '', offset: 0, kind: 'device', cmd: '', accessory: null, characteristic: '', value: '', values: {} };
                     if (!this.editor.form.accessory && this.settableDevices.length) {
                         this.editor.form.accessory = this.settableDevices[0].id;
                         this.pickCharacteristic();
@@ -1122,21 +1143,39 @@
                 // After the device changes: its first characteristic, unless it has the current one.
                 pickCharacteristic() {
                     const d = this.editorDevice;
-                    if (d && !d.chars.some(c => c.type === this.editor.form.characteristic)) {
-                        this.editor.form.characteristic = d.chars[0].type;
+                    const keep = this.editor.form.characteristic === '*' ? d && d.setall.length : d && d.chars.some(c => c.type === this.editor.form.characteristic);
+                    if (d && !keep) {
+                        this.editor.form.characteristic = d.setall.length ? '*' : d.chars[0].type;
                     }
                     this.pickValue();
                 },
                 // After the characteristic changes: the device's current value, or the first option.
                 pickValue() {
-                    const t = this.editorTarget;
-                    if (!t) return;
-                    const options = this.valueOptions(t.type);
-                    if (options.length) {
-                        if (!options.some(o => o.value === this.editor.form.value)) this.editor.form.value = options[0].value;
-                    } else if (this.editor.form.value === '' || Number.isNaN(parseFloat(this.editor.form.value))) {
-                        this.editor.form.value = t.value !== '' ? String(Math.round(parseFloat(t.value))) : t.min;
+                    if (this.editor.form.characteristic === '*') {
+                        // Fill each setting, in order: the temperature's range depends on the mode before it.
+                        const values = { ...this.editor.form.values };
+                        for (const f of this.editorDevice.setall) {
+                            const c = this.fieldChar(f, values);
+                            if (c) values[f] = this.defaultValue(c, values[f]);
+                        }
+                        this.editor.form.values = values;
+                    } else if (this.editorTarget) {
+                        this.editor.form.value = this.defaultValue(this.editorTarget, this.editor.form.value);
                     }
+                },
+                // value if it suits c, else c's current value or first option.
+                defaultValue(c, value) {
+                    const options = this.valueOptions(c.type);
+                    if (options.length) return options.some(o => o.value === value) ? value : options[0].value;
+                    if (value !== undefined && value !== '' && !Number.isNaN(parseFloat(value))) return value;
+                    return c.value !== '' ? String(Math.round(parseFloat(c.value))) : c.min;
+                },
+                // The characteristic behind a setall setting. Temperature is the threshold of the chosen mode.
+                fieldChar(f, values = this.editor.form.values) {
+                    const chars = this.editorDevice ? this.editorDevice.chars : [];
+                    const type = f !== 'Temperature' ? f
+                        : String(values.TargetHeaterCoolerState || '').endsWith('Heat') ? 'HeatingThresholdTemperature' : 'CoolingThresholdTemperature';
+                    return chars.find(c => c.type === type) || null;
                 },
                 valueOptions(type) {
                     return this.isBooleanType(type)
@@ -1146,6 +1185,13 @@
                 // "TV · Power → On"
                 describeTarget(a) {
                     const d = this.settableDevices.find(d => d.id === a.accessory);
+                    if (a.values) {
+                        const order = d ? d.setall : Object.keys(a.values);
+                        const label = (k, v) => k === 'Temperature' ? `${Math.round(parseFloat(v))}°`
+                            : k === 'RotationSpeed' ? `Fan ${Math.round(parseFloat(v))}`
+                            : ((this.valueOptions(k).find(o => o.value === v) || {}).label || v);
+                        return `${d ? d.name : 'Accessory ' + a.accessory} · ` + order.filter(k => k in a.values).map(k => label(k, a.values[k])).join(' · ');
+                    }
                     const option = this.valueOptions(a.characteristic).find(o => o.value === a.value);
                     return `${d ? d.name : 'Accessory ' + a.accessory} · ${this.typeLabel(a.characteristic)} → ${option ? option.label : a.value}`;
                 },
@@ -1161,9 +1207,12 @@
                     const url = isNew ? '/s/a' : `/s/a/${this.editor.id}/update`;
                     const { kind, ...f } = this.editor.form;
                     // Send only the chosen action: the server rejects both at once.
-                    const form = kind === 'device'
-                        ? { ...f, cmd: '', value: String(f.value), offset: Number(f.offset) || 0 }
-                        : { ...f, accessory: 0, characteristic: '', value: '', offset: Number(f.offset) || 0 };
+                    const offset = Number(f.offset) || 0;
+                    const all = kind === 'device' && f.characteristic === '*';
+                    const form = kind !== 'device' ? { ...f, offset, accessory: 0, characteristic: '', value: '', values: {} }
+                        : all ? { ...f, offset, cmd: '', characteristic: '', value: '',
+                            values: Object.fromEntries(this.editorDevice.setall.map(k => [k, String(f.values[k] ?? '')])) }
+                        : { ...f, offset, cmd: '', value: String(f.value), values: {} };
 
                     this.editor.saving = true;
                     this.editor.error = '';

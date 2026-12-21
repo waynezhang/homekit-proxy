@@ -136,7 +136,7 @@ func newManager(cfgDir string, dbPath string, actionLog *actionlog.ActionLog, au
 		return nil, err
 	}
 	root := parseConfig(&cfg, actionLog)
-	automations := automationRunnersFromConfig(cfg.Automations, root.runners, &cfg.Ntfy, actionLog)
+	automations := automationRunnersFromConfig(cfg.Automations, root, &cfg.Ntfy, actionLog)
 
 	var w = slog.Info
 	w("[Config] Bridge: ", "name", root.b.Name())

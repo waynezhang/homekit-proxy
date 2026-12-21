@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -47,6 +49,9 @@ type AutomationInput struct {
 	Accessory      int    `json:"accessory"`
 	Characteristic string `json:"characteristic"`
 	Value          string `json:"value"`
+	// Values, by placeholder, set the device with its setall command instead
+	// of Characteristic and Value.
+	Values map[string]string `json:"values"`
 }
 
 // ValidationError is a problem with the user's input, as opposed to a failure
@@ -67,6 +72,12 @@ func (in *AutomationInput) Normalize() error {
 	in.Group = strings.TrimSpace(in.Group)
 	in.Characteristic = strings.TrimSpace(in.Characteristic)
 	in.Value = strings.TrimSpace(in.Value)
+	for k, v := range in.Values {
+		if len(k) > maxNameLen || len(v) > maxNameLen {
+			return invalid("values must be at most %d characters", maxNameLen)
+		}
+		in.Values[k] = strings.TrimSpace(v)
+	}
 
 	switch {
 	case in.Name == "":
@@ -77,7 +88,9 @@ func (in *AutomationInput) Normalize() error {
 		return invalid("group must be a single line of at most %d characters", maxNameLen)
 	case in.Accessory != 0 && in.Cmd != "":
 		return invalid("set either cmd or a device, not both")
-	case in.Accessory != 0 && (in.Characteristic == "" || in.Value == ""):
+	case len(in.Values) > 0 && (in.Accessory == 0 || in.Characteristic != "" || in.Value != ""):
+		return invalid("values need a device, and no characteristic or value")
+	case in.Accessory != 0 && len(in.Values) == 0 && (in.Characteristic == "" || in.Value == ""):
 		return invalid("a device action needs a characteristic and a value")
 	case in.Accessory != 0 && (len(in.Characteristic) > maxNameLen || len(in.Value) > maxNameLen):
 		return invalid("characteristic and value must be at most %d characters", maxNameLen)
@@ -330,13 +343,21 @@ func setFields(item *yaml.Node, in AutomationInput) {
 	if in.Accessory != 0 {
 		deleteKey(item, "cmd")
 		setInt(item, "accessory", in.Accessory)
-		setString(item, "characteristic", in.Characteristic)
-		setString(item, "value", in.Value)
+		if len(in.Values) > 0 {
+			deleteKey(item, "characteristic")
+			deleteKey(item, "value")
+			setValues(item, in.Values)
+		} else {
+			deleteKey(item, "values")
+			setString(item, "characteristic", in.Characteristic)
+			setString(item, "value", in.Value)
+		}
 	} else {
 		setString(item, "cmd", in.Cmd)
 		deleteKey(item, "accessory")
 		deleteKey(item, "characteristic")
 		deleteKey(item, "value")
+		deleteKey(item, "values")
 	}
 	setInt(item, "offset", in.Offset)
 	setString(item, "group", in.Group)
@@ -354,6 +375,19 @@ func setBool(m *yaml.Node, key string, value bool) {
 
 func setInt(m *yaml.Node, key string, value int) {
 	setScalar(m, key, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.Itoa(value)})
+}
+
+// setValues writes values as a mapping, keys sorted so the file is stable.
+func setValues(item *yaml.Node, values map[string]string) {
+	m := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	for _, k := range slices.Sorted(maps.Keys(values)) {
+		setString(m, k, values[k])
+	}
+	if old := mappingValue(item, "values"); old != nil {
+		*old = *m
+		return
+	}
+	item.Content = append(item.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "values"}, m)
 }
 
 func deleteKey(m *yaml.Node, key string) {
