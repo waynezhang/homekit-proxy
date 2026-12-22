@@ -437,8 +437,30 @@
                     </label>
 
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <label class="block sm:col-span-2">
+                        <div class="sm:col-span-3">
                             <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Schedule</span>
+                            <div class="mt-1 flex rounded-xl bg-gray-100 dark:bg-gray-700 p-0.5" role="radiogroup">
+                                <button v-for="k in [['time', 'At a time'], ['cron', 'Custom (cron)']]" :key="k[0]" type="button"
+                                    role="radio" :aria-checked="editor.form.schedule === k[0]" @click="setSchedule(k[0])"
+                                    :class="editor.form.schedule === k[0] ? 'bg-white dark:bg-gray-500 shadow-sm text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-300'"
+                                    class="flex-1 px-3 py-1.5 rounded-[10px] text-sm font-medium">{{ k[1] }}</button>
+                            </div>
+                        </div>
+                        <div v-if="editor.form.schedule === 'time'" class="sm:col-span-3 flex flex-wrap items-end gap-3">
+                            <label class="block">
+                                <span class="sr-only">Time</span>
+                                <input v-model="editor.form.time" required type="time"
+                                    class="block rounded-md border px-3 py-2 border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm">
+                            </label>
+                            <div class="flex gap-1" role="group" aria-label="Days">
+                                <button v-for="(d, i) in ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']" :key="i" type="button"
+                                    :aria-pressed="editor.form.days.includes(i)" @click="toggleDay(i)" :title="d"
+                                    :class="editor.form.days.includes(i) ? 'bg-amber-500 text-white border-amber-500' : 'border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300'"
+                                    class="w-10 h-10 rounded-full border text-xs font-medium">{{ d.slice(0, 2) }}</button>
+                            </div>
+                        </div>
+                        <label v-else class="block sm:col-span-2">
+                            <span class="sr-only">Cron expression</span>
                             <input v-model="editor.form.cron" required type="text" placeholder="0 7 * * *"
                                 class="mt-1 block w-full rounded-md border px-3 py-2 border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-50 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm font-mono">
                             <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">5-field cron (minute hour day month weekday), or <code>@daily</code>, <code>@hourly</code>, <code>@every 90m</code></span>
@@ -727,6 +749,23 @@
                 };
             },
             computed: {
+                // The cron the "At a time" picker stands for: "M H * * <days>".
+                simpleCron() {
+                    const f = this.editor.form;
+                    const [h, m] = (f.time || '').split(':').map(Number);
+                    if (!f.days || Number.isNaN(h) || Number.isNaN(m)) return '';
+                    const days = [...f.days].sort();
+                    if (days.length === 7) return `${m} ${h} * * *`;
+                    // Runs of consecutive days become ranges: [1,2,3,4,5] → "1-5".
+                    const parts = [];
+                    for (let i = 0; i < days.length; i++) {
+                        let j = i;
+                        while (j + 1 < days.length && days[j + 1] === days[j] + 1) j++;
+                        parts.push(j - i >= 2 ? `${days[i]}-${days[j]}` : days.slice(i, j + 1).join(','));
+                        i = j;
+                    }
+                    return `${m} ${h} * * ${parts.join(',')}`;
+                },
                 tabTitle() {
                     const tab = this.tabs.find(t => t.id === this.activeTab);
                     return tab ? tab.title : '';
@@ -846,6 +885,9 @@
             watch: {
                 'editor.form.cron'(expr) {
                     this.scheduleCronPreview(expr);
+                },
+                simpleCron(expr) {
+                    if (this.editor.form.schedule === 'time') this.editor.form.cron = expr;
                 },
                 activeTab(newTab) {
                     if (newTab === 'action_logs') {
@@ -1123,6 +1165,41 @@
                     }
                 },
 
+                // {time, days} when expr is a plain "M H * * <weekdays>", else null.
+                parseSimpleCron(expr) {
+                    const m = /^(\d{1,2}) (\d{1,2}) \* \* (\S+)$/.exec((expr || '').trim().replace(/\s+/g, ' '));
+                    if (!m || +m[1] > 59 || +m[2] > 23) return null;
+                    const days = new Set();
+                    if (m[3] === '*') [0, 1, 2, 3, 4, 5, 6].forEach(d => days.add(d));
+                    else for (const part of m[3].split(',')) {
+                        const r = /^([0-7])(?:-([0-7]))?$/.exec(part);
+                        if (!r) return null;
+                        for (let d = +r[1]; d <= +(r[2] ?? r[1]); d++) days.add(d % 7);
+                    }
+                    if (!days.size) return null;
+                    const pad = n => String(n).padStart(2, '0');
+                    return { time: `${pad(m[2])}:${pad(m[1])}`, days: [...days].sort() };
+                },
+
+                setSchedule(mode) {
+                    const f = this.editor.form;
+                    if (mode === 'time') {
+                        const s = this.parseSimpleCron(f.cron);
+                        if (s) Object.assign(f, s);
+                    }
+                    f.schedule = mode;
+                    if (mode === 'time') f.cron = this.simpleCron;
+                },
+
+                toggleDay(d) {
+                    const days = this.editor.form.days;
+                    if (days.includes(d)) {
+                        if (days.length > 1) this.editor.form.days = days.filter(x => x !== d);
+                    } else {
+                        this.editor.form.days = [...days, d];
+                    }
+                },
+
                 formatRunTime(iso) {
                     return new Date(iso).toLocaleString(undefined, {
                         weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false
@@ -1139,6 +1216,11 @@
                             value: automation.value || '', values: { ...automation.values }
                         }
                         : { name: '', group: '', cron: '', offset: 0, kind: 'device', cmd: '', accessory: null, characteristic: '', value: '', values: {} };
+                    // Plain daily/weekly times open in the picker; anything else stays cron.
+                    const simple = this.parseSimpleCron(this.editor.form.cron);
+                    Object.assign(this.editor.form, simple || { time: '07:00', days: [0, 1, 2, 3, 4, 5, 6] },
+                        { schedule: simple || !automation ? 'time' : 'cron' });
+                    if (!automation) this.editor.form.cron = this.simpleCron;
                     if (!this.editor.form.accessory && this.settableDevices.length) {
                         this.editor.form.accessory = this.settableDevices[0].id;
                         this.pickCharacteristic();
